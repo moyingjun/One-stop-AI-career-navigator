@@ -1839,7 +1839,7 @@ onUnmounted(() => {
             <div class="flex items-center gap-3">
               <!-- AI 引擎切换器（统一组件：GlobalProviderSwitcher） -->
               <GlobalProviderSwitcher placement="bottom-right" />
-              <button class="bg-white/10 border border-white/10 rounded-lg py-2 px-4 text-sm hover:bg-white/15 hover:border-purple-500/50 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-purple-500/20">
+              <button class="whitespace-nowrap bg-white/10 border border-white/10 rounded-lg py-2 px-2 md:px-4 text-sm hover:bg-white/15 hover:border-purple-500/50 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-purple-500/20">
                 邀请
               </button>
             </div>
@@ -1853,7 +1853,7 @@ onUnmounted(() => {
             ></div>
             <div class="absolute bottom-20 right-10 w-[600px] h-[600px] bg-cyan-600/10 rounded-full blur-[150px] pointer-events-none z-0"></div>
             
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 p-6 pb-48 overflow-y-auto overflow-x-hidden custom-scrollbar relative z-10">
+            <div aria-label="工作台内容" tabindex="0" class="workspace-scroll grid grid-cols-1 lg:grid-cols-12 gap-6 p-6 pb-8 overflow-y-auto overflow-x-hidden custom-scrollbar relative z-10">
               <div class="lg:col-span-8 flex flex-col gap-5">
               
               <!-- 顶部信息条：Hero + 工作区标签 -->
@@ -1879,7 +1879,7 @@ onUnmounted(() => {
               </div>
 
               <!-- 核心任务控制台容器 -->
-              <div class="relative rounded-[32px] border border-white/10 bg-white/[0.025] backdrop-blur-xl p-6 min-h-[420px] overflow-hidden shadow-[0_20px_80px_rgba(0,0,0,0.25)] animate-fade-in-up animation-delay-200">
+              <div class="feature-section relative rounded-[32px] border border-white/10 bg-white/[0.025] backdrop-blur-xl p-6 min-h-[420px] overflow-hidden shadow-[0_20px_80px_rgba(0,0,0,0.25)] animate-fade-in-up animation-delay-200">
                 <!-- 容器顶部标题行 -->
                 <div class="mb-4 flex items-center justify-between">
                   <div>
@@ -1997,11 +1997,11 @@ onUnmounted(() => {
                 >
                   <!-- 全局引导语 -->
                   <div class="border-l-2 border-purple-500/50 pl-3 mb-4">
-                    <p class="text-xs text-gray-400">系统初始化完成。欢迎登舰，新同学。四大核心引擎已就绪，请选择你的首个突破口进行全息扫描。</p>
+                    <p class="text-xs text-gray-400">选择一项任务，开始准备下一次求职。</p>
                   </div>
 
                   <!-- 引导卡片网格 -->
-                  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div class="career-tasks grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
                     <div v-for="card in onboardingCards" :key="card.id">
 
                       <!-- 激活卡片 -->
@@ -2196,7 +2196,7 @@ onUnmounted(() => {
               </div>
 
               <!-- 右侧 Bento 辅助面板 -->
-              <div class="lg:col-span-4 flex flex-col gap-4 sticky top-6 self-start">
+              <div class="lg:col-span-4 flex flex-col gap-4 self-start">
                 <!-- 卡片 1：系统状态（动态读取 LLM Provider 列表） -->
                 <div class="bg-white/[0.015] backdrop-blur-xl border border-white/5 rounded-2xl p-4 shadow-[inset_0_0_20px_rgba(255,255,255,0.01)] transition-all duration-500 hover:-translate-y-1 hover:bg-white/[0.03] hover:border-purple-500/20 hover:shadow-[0_10px_30px_rgba(168,85,247,0.1)] group">
                   <div class="flex items-center justify-between mb-2">
@@ -3175,4 +3175,56 @@ button.bg-gradient-to-r.from-purple-500.to-indigo-600 {
     transform: none;
   }
 }
+</style>
+
+<style scoped>
+.app-container{background:#091427}
+.app-container .mix-blend-screen,.app-container .dashboard-mouse-glow,.app-container .pointer-events-none[class*="blur-["]{display:none}
+.left-sidebar{margin:0;border-radius:0}
+.left-sidebar>div{background:#0e1b30;border:0;border-right:1px solid #24344b;border-radius:0;box-shadow:none}
+.left-sidebar button{font-size:15px;min-height:40px}
+.left-sidebar .sidebar-item--active{background:#1d3980;box-shadow:none}
+h1{letter-spacing:-.04em;color:white}
+h1+p{margin-top:14px;color:#adbed7;font-size:16px}
+.career-tasks>div>div{height:100%;background:#101f36;border-color:#34537c;border-radius:14px;box-shadow:none}
+.career-tasks>div>div:hover{border-color:#5887ff}
+.career-tasks h3{font-size:18px}
+.career-tasks p{color:#b4c4d9;font-size:14px;line-height:1.6}
+.career-tasks button:enabled{background:#1b3970;color:#eef5ff;font-size:14px;min-height:38px}
+@media(max-width:767px){.career-tasks{grid-template-columns:repeat(2,minmax(0,1fr))}.career-tasks>div>div{padding:12px}.career-tasks h3{font-size:16px}.career-tasks p{font-size:13px}}
+</style>
+
+<style scoped>
+.app-container{height:100dvh}
+.main-content,.right-workspace>div{min-height:0}
+.workspace-scroll{min-height:0;scroll-padding-block:20px;overscroll-behavior:contain}
+.right-workspace :deep(.input-container){position:relative;inset:auto;flex:none;padding:12px 0 max(12px,env(safe-area-inset-bottom));background:#0c182b;border-top:1px solid #26354c;max-height:45dvh;overflow:auto;pointer-events:auto}
+.right-workspace :deep(:focus-visible){outline:2px solid #76acff;outline-offset:-2px}
+@media(max-width:767px){.right-workspace{margin:0;height:100dvh}.right-workspace>div{border-radius:0}.workspace-scroll{padding:16px 14px 24px}.top-bar{padding:12px}.search-container,.search-container>div{min-width:0}.right-workspace :deep(.input-container){padding-top:6px}}
+</style>
+
+<style scoped>
+.app-container{background:var(--nav-ink);color:#e8e5f4}
+.left-sidebar>div{background:#181523;border-color:#30293f}
+.logo>div:first-child,.sidebar-item--active{background:#5d37aa!important;box-shadow:none!important}
+.right-workspace>div{background:transparent;border:0;border-radius:0;box-shadow:none}
+.workspace-scroll>div:first-child>div:has(>.career-tasks),.workspace-scroll .feature-section{background:none;border:0;padding:0;box-shadow:none;border-radius:0}
+.workspace-scroll>div:first-child>div:has(>.career-tasks)>div:first-child{display:none}
+.career-tasks>div>div,.feature-card,.workspace-scroll section{background:var(--nav-panel)!important;border:1px solid #373048!important;box-shadow:none!important;border-radius:14px}
+.career-tasks>div>div:hover,.feature-card:hover{border-color:#9f7af3!important}
+.career-tasks button:enabled,.top-bar button:hover,.workspace-scroll button.bg-purple-600{background:#49327e;color:#fff;box-shadow:none}
+.career-tasks button:enabled:hover{background:var(--nav-violet)}
+.career-tasks p,h1+p,.workspace-scroll :is(.text-gray-500,.text-gray-600,.text-gray-400),.left-sidebar :is(.text-gray-500,.text-gray-600){color:#b8b3ca}
+.career-tasks>div>div>div:first-child,.feature-card .w-14{background:#36285a!important;color:var(--nav-light);box-shadow:none!important}
+.career-tasks svg,.feature-card svg{color:var(--nav-light);filter:none}
+.feature-card .cyber-border-inner,.feature-card>.absolute,.right-workspace :deep(.chat-dock-accent){display:none}
+.right-workspace :deep(.input-container){background:var(--nav-ink);border-color:#383047}
+.right-workspace :deep(.input-wrapper){background:#211d32;border-color:#48405e;box-shadow:none;transform:none;translate:none}
+.right-workspace :deep(.input-wrapper:focus-within){border-color:#a37ffc}
+.right-workspace :deep(.input-wrapper button.bg-gradient-to-r){background:var(--nav-violet);box-shadow:none}
+.right-workspace :deep(textarea::placeholder){color:#c3bcd7}
+.right-workspace :deep(:focus-visible){outline-color:var(--nav-light)}
+.right-workspace :deep(.input-wrapper textarea){min-width:0;font-size:16px}
+.workspace-scroll .feature-slide:not(.opacity-100){opacity:.78}
+@media(max-width:767px){.right-workspace :deep(.input-wrapper){padding:12px}.workspace-scroll{gap:18px}}
 </style>

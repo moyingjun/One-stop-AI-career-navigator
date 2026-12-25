@@ -54,6 +54,11 @@ const routes = [
     component: () => import('@/Landing.vue')
   },
   {
+    path: '/guide',
+    name: 'CareerGuide',
+    component: () => import('@/Guide.vue')
+  },
+  {
     path: '/auth',
     name: 'Auth',
     component: () => import('@/Auth.vue')

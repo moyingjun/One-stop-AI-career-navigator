@@ -1,1 +1,21 @@
 @import "tailwindcss";
+
+:root{--nav-violet:#6726db;--nav-hover:#5116b5;--nav-grid:#8956f0;--nav-light:#c6b4ff;--nav-panel:#1c192b;--nav-ink:#13111f}
+.atlas :is(a,button):focus-visible,.auth-page button:focus-visible{outline:3px solid var(--nav-grid);outline-offset:3px}
+
+/* Shared palette for the full-height career tools. Keep status and danger colors. */
+#app > div[class~="min-h-[100dvh]"]:not(.auth-page){
+ background-color:var(--nav-ink);
+ --color-gray-500:#aea9bf;
+ --color-gray-400:#c4bfd4;
+ --color-gray-600:#a09bb3;
+}
+#app > div[class~="min-h-[100dvh]"] button:is(.from-cyan-500,.from-purple-500,.from-blue-500):enabled{
+ background:var(--nav-violet);box-shadow:none;
+}
+#app > div[class~="min-h-[100dvh]"] :is(button,a,input,textarea,select):focus-visible{
+ outline:2px solid var(--nav-light);outline-offset:2px;
+}
+@media(max-width:600px){
+ #app > div[class~="min-h-[100dvh]"] :is(input,textarea,select){font-size:16px}
+}

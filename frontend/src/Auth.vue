@@ -19,7 +19,8 @@
  *   - 本地未配置 VITE_TURNSTILE_SITE_KEY 时回退到官方测试 Key（永远成功）
  */
 import { ref, reactive, nextTick, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { Compass } from 'lucide-vue-next'
+import { useRouter, useRoute } from 'vue-router'
 import { sendCode, registerWithCode, loginUser } from '@/services/authService'
 import { useUserStore } from '@/stores/userStore'
 import CyberGlassCard from '@/components/CyberGlassCard.vue'
@@ -34,7 +35,7 @@ const userStore = useUserStore()
 // ─────────────────────────────────────────────
 // Tab 状态：'login' | 'register'
 // ─────────────────────────────────────────────
-const activeTab = ref('login')
+const activeTab = ref(useRoute().hash === '#register' ? 'register' : 'login')
 
 const switchTab = (tab) => {
   activeTab.value = tab
@@ -416,7 +417,7 @@ onUnmounted(() => {
           <!-- Logo -->
           <div class="text-center space-y-2">
             <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-600/30 to-cyan-500/20 border border-purple-500/30 mb-2">
-              <span class="text-2xl" aria-hidden="true">🚀</span>
+              <Compass :size="52" color="var(--nav-violet)"/>
             </div>
             <h1 class="text-xl font-bold text-white tracking-wide">AI 职业导航员</h1>
             <p class="text-gray-500 text-xs">One-stop AI Career Navigator</p>
@@ -502,7 +503,7 @@ onUnmounted(() => {
                   </div>
                   <button type="button"
                     :disabled="isSendingCode || countdown > 0 || isLoading"
-                    class="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="send-code flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
                     :class="codeSent && countdown > 0
                       ? 'border-gray-600/40 bg-gray-800/40 text-gray-500'
                       : 'border-cyan-500/40 bg-cyan-900/20 text-cyan-300 hover:bg-cyan-900/40 hover:border-cyan-400/60'"
@@ -649,4 +650,26 @@ onUnmounted(() => {
 .modal-fade-leave-to .relative {
   transform: scale(0.95) translateY(8px);
 }
+</style>
+
+<style>
+.auth-page{background:#faf9fe;padding:24px 0;color:#101d34}
+.auth-page>.pointer-events-none{display:none}
+.auth-page .cyber-glass-card,.auth-page .cyber-glass-card__inner{background:white!important;border:1px solid #dae1ed!important;box-shadow:none!important;border-radius:18px!important}
+.auth-page .cyber-glass-card::before,.auth-page .cyber-glass-card::after{display:none}
+.auth-page .cyber-glass-card :is(h1,label,input){color:#0e1c36!important}
+.auth-page .cyber-glass-card h1{font-size:26px}
+.auth-page .cyber-glass-card .inline-flex{background:none;border:0}
+.auth-page .cyber-glass-card :is(.text-gray-400,.text-gray-500,.text-gray-600){color:#51627a}
+.auth-page form .send-code{background:#f3edff;color:var(--nav-hover);border-color:#cabaf0;opacity:1}
+.auth-page form .send-code:disabled{background:#f4f6fa;color:#546580}
+.auth-page .auth-input{border-color:#cbd5e4;background:#fff;font-size:16px}
+.auth-page .auth-input:focus{border-color:var(--nav-violet);box-shadow:0 0 0 3px #6726db20}
+.auth-page .auth-input:-webkit-autofill{-webkit-text-fill-color:#11203b!important;box-shadow:inset 0 0 0 100px white!important}
+.auth-page [role=tab]{background:none;color:#51627a;border:0;border-bottom:2px solid #dce3ef;border-radius:0;font-size:17px;box-shadow:none}
+.auth-page [role=tab][aria-selected=true]{color:var(--nav-violet);border-color:currentColor}
+.auth-page form button[type=submit]{background:var(--nav-violet);font-size:17px;box-shadow:none;border-radius:9px}
+.auth-page form button[type=submit]:hover{background:var(--nav-hover)}
+.auth-page .cyber-glass-card :is(.text-purple-400,.text-cyan-400,.text-cyan-500){color:var(--nav-hover)}
+@media(max-width:480px){.auth-page .p-8{padding:22px}}
 </style>

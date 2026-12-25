@@ -201,7 +201,7 @@ const stopSmokeAnimation = () => {
   smokeFrameId = null
 }
 
-const initSmoke = (animate = true) => {
+const createSmoke = (animate = true) => {
   if (!smokeCanvas.value) return
 
   if (smokeRenderer) {
@@ -274,10 +274,12 @@ const destroySmoke = () => {
   smokeCamera = null
 }
 
-const enterAsGuest = () => {
-  localStorage.setItem('userRole', 'guest')
-  router.push('/dashboard')
-}
+// Public preview only. Authenticated tools still use the existing router guard.
+const preview = ref(null)
+const credits = ref(null)
+const showDemo = () => preview.value?.focus()
+const showAbout = () => credits.value?.focus()
+const openGuide = () => router.push('/guide')
 
 const goToAuth = () => {
   router.push('/auth')
@@ -332,30 +334,48 @@ const safePlayVideo = (video) => {
   playPromise?.catch?.(() => {})
 }
 
-const setSlide = (index) => {
-  // 立即切换，不等待过渡
-  currentSlide.value = index
-  // 重置视频播放进度
-  if (index < 3 && videoRefs.value[index]) {
-    videoRefs.value[index].currentTime = 0
-    safePlayVideo(videoRefs.value[index])
+// The shader and star field stay independent of the video carousel.
+const smokeUnavailable = ref(false)
+const initSmoke = (animate) => {
+  if (smokeUnavailable.value) return
+  try {
+    createSmoke(animate)
+  } catch (error) {
+    destroySmoke()
+    smokeUnavailable.value = true
+    console.warn('WebGL 不可用，保留星空和视频', error)
   }
-  startTimer()
 }
 
-const nextSlide = () => {
-  currentSlide.value = (currentSlide.value + 1) % 4
-  // 重置视频播放进度
-  if (currentSlide.value < 3 && videoRefs.value[currentSlide.value]) {
-    videoRefs.value[currentSlide.value].currentTime = 0
-    safePlayVideo(videoRefs.value[currentSlide.value])
-  }
+const syncVideos = (restart = false) => {
+  videoRefs.value.forEach((video, index) => {
+    if (!video) return
+    if (index !== currentSlide.value || document.hidden || prefersReducedMotion.value) {
+      video.pause()
+    } else {
+      if (restart) video.currentTime = 0
+      safePlayVideo(video)
+    }
+  })
+}
+
+const setSlide = (index) => {
+  currentSlide.value = index
+  syncVideos(true)
   startTimer()
 }
+const nextSlide = () => setSlide((currentSlide.value + 1) % 4)
 
 const applyMotionPreference = () => {
   prefersReducedMotion.value = Boolean(motionQuery?.matches)
 
+  syncVideos()
+  if (document.hidden) {
+    stopTimer()
+    stopSmokeAnimation()
+    removeParallaxListener()
+    return
+  }
   if (prefersReducedMotion.value) {
     removeParallaxListener()
     stopTimer()
@@ -410,6 +430,7 @@ const playConsoleAnimation = async () => {
 
 onMounted(() => {
   motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)') || null
+  document.addEventListener('visibilitychange', applyMotionPreference)
   addMotionPreferenceListener()
   applyMotionPreference()
   playConsoleAnimation()
@@ -417,6 +438,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   removeParallaxListener()
+  document.removeEventListener('visibilitychange', applyMotionPreference)
   removeMotionPreferenceListener()
   motionQuery = null
   stopTimer()
@@ -426,9 +448,9 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- 最外层容器 -->
-  <div class="min-h-screen relative z-0 overflow-hidden bg-[#020205]">
+  <div class="original-home min-h-screen relative z-0 overflow-hidden bg-[#020205]">
     <!-- 科技网格背景 -->
-    <canvas ref="smokeCanvas" class="smoke-canvas absolute inset-0 z-[-4] pointer-events-none" aria-hidden="true"></canvas>
+    <canvas v-show="!smokeUnavailable" ref="smokeCanvas" class="smoke-canvas absolute inset-0 z-[-4] pointer-events-none" aria-hidden="true"></canvas>
 
     <div
       class="absolute inset-0 z-[-3] pointer-events-none mix-blend-screen overflow-hidden animate-orb-breathe"
@@ -455,7 +477,7 @@ onBeforeUnmount(() => {
 
     <!-- 导航栏 -->
     <nav class="relative z-10 flex justify-between items-center py-4 px-4 md:py-6 md:px-8 max-w-7xl mx-auto">
-      <div class="flex items-center gap-3 cursor-pointer" @click="goToDashboard">
+      <div class="flex items-center gap-3 cursor-pointer" role="link" tabindex="0" @keydown.enter="goToDashboard" @click="goToDashboard">
         <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-purple-500/30">
           <span class="text-white font-bold text-sm">AI</span>
         </div>
@@ -463,9 +485,9 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="hidden md:flex items-center gap-8">
-        <button type="button" class="text-gray-400 hover:text-white transition-colors duration-300">产品功能</button>
-        <button type="button" class="text-gray-400 hover:text-white transition-colors duration-300">工作原理</button>
-        <button type="button" class="text-gray-400 hover:text-white transition-colors duration-300">关于我们</button>
+        <button type="button" class="text-gray-400 hover:text-white transition-colors duration-300" @click="openGuide">产品功能</button>
+        <button type="button" class="text-gray-400 hover:text-white transition-colors duration-300" @click="showDemo">工作原理</button>
+        <button type="button" class="text-gray-400 hover:text-white transition-colors duration-300" @click="showAbout">关于我们</button>
       </div>
 
       <div class="flex items-center gap-4">
@@ -476,10 +498,10 @@ onBeforeUnmount(() => {
           登录 / 注册
         </button>
         <button 
-          @click="enterAsGuest"
+          @click="openGuide"
           class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-6 py-2 rounded-full font-medium hover:shadow-lg hover:shadow-purple-500/40 transition-all duration-300"
         >
-          免注册极速体验
+          免注册看演示
         </button>
       </div>
     </nav>
@@ -496,22 +518,22 @@ onBeforeUnmount(() => {
                 <span class="bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-400 drop-shadow-lg">
                   职业发展轨迹
                 </span>
-                <span class="text-4xl ml-2">✨</span>
-                <span class="animate-cursor-blink text-purple-400 ml-3 font-light opacity-100">|</span>
+                <span aria-hidden="true" class="title-spark text-4xl ml-2">✨</span>
+                <span aria-hidden="true" class="animate-cursor-blink text-purple-400 ml-3 font-light opacity-100">|</span>
               </div>
             </h1>
           </div>
 
           <p class="text-gray-400 text-lg md:text-xl leading-relaxed mb-6 md:mb-10 max-w-lg animate-blur-in-up animation-delay-300">
-            AI 驱动的简历诊断与面试模拟，让你的每一次投递都充满底气，助力你在职场中脱颖而出。
+            用 AI 诊断简历，针对目标岗位练习面试，结合你的经历和方向制定职业规划。
           </p>
 
           <div class="flex flex-col md:flex-row gap-4 mb-6 md:mb-12 animate-blur-in-up animation-delay-400">
             <button 
-              @click="enterAsGuest"
+              @click="openGuide"
               class="bg-gradient-to-r from-cyan-500 to-purple-600 text-white px-6 py-3 md:px-10 md:py-4 rounded-xl font-semibold text-base md:text-lg border border-white/20 shadow-[0_0_40px_rgba(34,211,238,0.4)] hover:shadow-[0_0_60px_rgba(168,85,247,0.6)] transition-all duration-300 hover:-translate-y-0.5"
             >
-              免注册极速体验
+              免注册看演示
             </button>
             <button 
               @click="goToAuth"
@@ -521,24 +543,24 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <!-- 信任背书区域 -->
+          <!-- 原背书栏位，仅展示实际功能 -->
           <div class="mt-12">
-            <p class="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-4">TRUSTED BY</p>
-            <div class="flex flex-wrap items-center gap-4 md:gap-6 text-sm text-gray-500 font-medium">
-              <span>Google</span>
-              <span>Microsoft</span>
-              <span>Tencent</span>
-              <span>Amazon</span>
-              <span>Meta</span>
+            <p class="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-4">工作台功能</p>
+            <div class="flex flex-wrap items-center gap-3 md:gap-6 text-xs md:text-sm text-gray-500 font-medium">
+              <span>简历诊断</span>
+              <span>模拟面试</span>
+              <span>职业规划</span>
+              <span>历史档案</span>
+              <span>文档工作台</span>
             </div>
           </div>
         </div>
 
         <!-- 右侧：经典科技设备框 -->
-        <div class="relative w-full min-h-[300px] md:min-h-[500px] lg:min-h-[650px] animate-fade-in-right animation-delay-500">
+        <div tabindex="-1" ref="preview" class="relative w-full min-h-[300px] md:min-h-[500px] lg:min-h-[650px] animate-fade-in-right animation-delay-500">
           <!-- 主设备外壳 -->
           <div class="absolute inset-0 z-10 animate-float" style="transform: perspective(1000px) rotateY(-5deg);">
-            <div class="relative w-full h-full flex flex-col bg-[#0a0f1a]/60 backdrop-blur-2xl rounded-3xl border border-cyan-400/30 shadow-[0_0_80px_rgba(34,211,238,0.15),inset_0_0_30px_rgba(168,85,247,0.25)] overflow-hidden">
+            <div class="relative w-full h-full flex flex-col bg-[#0a0f1a]/60 backdrop-blur-2xl rounded-3xl border border-cyan-400/20 shadow-[0_0_80px_rgba(34,211,238,0.11),inset_0_0_30px_rgba(168,85,247,0.19)] overflow-hidden">
               <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[120%] h-[120%] bg-gradient-to-br from-cyan-500/15 via-purple-500/15 to-transparent blur-[80px] z-[-1] pointer-events-none"></div>
               <div class="absolute top-0 left-0 w-10 h-10 border-t-2 border-l-2 border-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)] rounded-tl-3xl z-20 pointer-events-none"></div>
               <div class="absolute top-0 right-0 w-10 h-10 border-t-2 border-r-2 border-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)] rounded-tr-3xl z-20 pointer-events-none"></div>
@@ -547,7 +569,7 @@ onBeforeUnmount(() => {
               <!-- 顶部边框（带摄像头和切换按钮） -->
               <div class="h-10 bg-white/[0.02] border-b border-white/[0.05] flex items-center justify-between px-6">
                 <div class="flex items-center">
-                  <div class="flex items-center gap-1 mr-4">
+                  <div class="flex items-center gap-1 mr-4 opacity-60">
                     <span class="w-0.5 h-0.5 bg-cyan-400/80 shadow-[0_0_8px_rgba(34,211,238,0.8)] animate-terminal-dot"></span>
                     <span class="w-0.5 h-0.5 bg-purple-400/80 shadow-[0_0_8px_rgba(192,132,252,0.8)] animate-terminal-dot animation-delay-300"></span>
                     <span class="w-0.5 h-0.5 bg-cyan-300/70 shadow-[0_0_8px_rgba(103,232,249,0.7)] animate-terminal-dot animation-delay-500"></span>
@@ -564,7 +586,7 @@ onBeforeUnmount(() => {
                     :aria-current="currentSlide === index ? 'true' : undefined"
                     class="rounded-full transition-all duration-200 hover:scale-110 cursor-pointer"
                     :class="currentSlide === index 
-                      ? 'w-8 h-2 bg-purple-500 shadow-sm shadow-purple-500/30 cursor-default' 
+                      ? 'w-8 h-2 bg-purple-400/85 shadow-none cursor-default'
                       : 'w-2 h-2 bg-white/30 hover:bg-white/50' 
                     "
                   ></button>
@@ -582,7 +604,7 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 0 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[0] = el" src="/video1.mp4" autoplay loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[0] = el" src="/video1.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 0" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层1：神经核心 -->
@@ -590,7 +612,7 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 1 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[1] = el" src="/video2.mp4" autoplay loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[1] = el" src="/video2.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 1" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层2：数据光缆 -->
@@ -598,7 +620,7 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 2 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[2] = el" src="/video3.mp4" autoplay loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[2] = el" src="/video3.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 2" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层3：现有内容（产品演示视频区 + 毛玻璃卡片） -->
@@ -666,7 +688,7 @@ onBeforeUnmount(() => {
               
               <!-- 底部边框（带下吧和Home键） -->
               <div class="h-10 bg-white/[0.02] border-t border-white/[0.05] flex items-center justify-center">
-                <div class="flex items-center gap-1.5 opacity-80">
+                <div class="flex items-center gap-1.5 opacity-55">
                   <span class="h-1 w-8 rounded-full bg-cyan-500/30 shadow-[0_0_8px_rgba(34,211,238,0.25)]"></span>
                   <span class="h-1 w-3 rounded-full bg-cyan-500/30 shadow-[0_0_8px_rgba(34,211,238,0.25)]"></span>
                   <span class="h-1 w-6 rounded-full bg-cyan-500/30 shadow-[0_0_8px_rgba(34,211,238,0.25)]"></span>
@@ -674,7 +696,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <div class="absolute -bottom-16 left-1/2 -translate-x-1/2 w-[80%] h-16 flex flex-col items-center pointer-events-none z-0">
+            <div class="absolute opacity-45 -bottom-16 left-1/2 -translate-x-1/2 w-[80%] h-16 flex flex-col items-center pointer-events-none z-0">
               <div class="w-full h-[2px] bg-cyan-300 shadow-[0_0_30px_rgba(34,211,238,1)] rounded-[100%]"></div>
               <div class="w-[70%] h-full bg-gradient-to-t from-cyan-400/40 to-transparent blur-xl"></div>
             </div>
@@ -684,7 +706,7 @@ onBeforeUnmount(() => {
     </main>
 
     <!-- 底部 Footer -->
-    <footer class="relative z-10 py-8 text-center text-xs text-gray-600">
+    <footer tabindex="-1" ref="credits" class="relative z-10 py-8 text-center text-xs text-gray-600">
       © 2026 Designed & Developed by Moyingjun 广东水利电力职业技术学院
     </footer>
 
@@ -693,6 +715,39 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.original-home .animate-float:is(:hover,:focus-within){animation-play-state:paused}
+.original-home .animate-hologram-scan{filter:brightness(.7)}
+.original-home .animate-float .w-10.h-10.pointer-events-none{opacity:.65}
+.original-home .title-spark{font-size:.65em;line-height:1;align-self:center}
+.original-home .animate-cursor-blink{font-size:.9em;margin-left:.16em}
+.original-home main>div>div:first-child>p{line-height:1.75;text-wrap:pretty}
+.original-home main>div>div:first-child button,.original-home nav button.rounded-full{border-radius:14px;transition:filter .2s,box-shadow .2s,transform .2s}
+.original-home nav>div:first-child>div{border-radius:14px}
+.original-home nav [role=link]:hover,.original-home button:hover{filter:brightness(1.12)}
+.original-home footer:focus-visible{outline-offset:-5px}
+@media(max-width:375px){.original-home nav>div{gap:5px}.original-home nav .text-lg{font-size:15px}.original-home nav button.rounded-full{padding-inline:8px}}
+
+.original-home :is(button,[role=link]){cursor:pointer}
+.original-home :is(button,[tabindex]):focus-visible{outline:2px solid #d5b5ff;outline-offset:4px}
+.original-home nav,.original-home nav button,.original-home nav span{white-space:nowrap}
+.original-home main .text-gray-500,.original-home footer{color:#a4a2b9}
+.original-home nav .text-gray-400,.original-home main>div>div:first-child>p{color:#c4c1d5}
+.original-home button[aria-label]{position:relative}
+.original-home button[aria-label]::before{content:'';position:absolute;inset:-10px -5px}
+@media(max-width:1050px){.original-home nav>div{gap:10px}.original-home nav button{padding-inline:10px}}
+@media(max-width:767px){
+ .original-home nav{gap:6px;padding:16px 14px}
+ .original-home nav>div{gap:7px}
+ .original-home nav>div:first-child>div{width:32px;height:32px}
+ .original-home nav .text-lg{font-size:16px}
+ .original-home nav button{font-size:13px;padding:8px 0}
+ .original-home nav button.rounded-full{padding-inline:11px}
+ .original-home main{padding-top:18px}
+ .original-home main h1{font-size:clamp(30px,8.7vw,42px)}
+ .original-home main .mt-12{margin-top:28px}
+}
+@media(max-width:349px){.original-home nav{flex-wrap:wrap;justify-content:center;row-gap:8px}}
+
 .glass-card {
   transition: all 0.3s ease;
 }
@@ -1007,6 +1062,7 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .parallax-stars, .meteor, .original-home video,
   .animate-hologram-scan,
   .animate-terminal-dot,
   .animate-blur-in-up,
