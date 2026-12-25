@@ -557,7 +557,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 右侧：经典科技设备框 -->
-        <div tabindex="-1" ref="preview" class="relative w-full min-h-[300px] md:min-h-[500px] lg:min-h-[650px] animate-fade-in-right animation-delay-500">
+        <div tabindex="-1" ref="preview" class="relative w-full min-h-[min(108vw,460px)] md:min-h-[500px] lg:min-h-[650px] animate-fade-in-right animation-delay-500">
           <!-- 主设备外壳 -->
           <div class="absolute inset-0 z-10 animate-float" style="transform: perspective(1000px) rotateY(-5deg);">
             <div class="relative w-full h-full flex flex-col bg-[#0a0f1a]/60 backdrop-blur-2xl rounded-3xl border border-cyan-400/20 shadow-[0_0_80px_rgba(34,211,238,0.11),inset_0_0_30px_rgba(168,85,247,0.19)] overflow-hidden">
@@ -599,12 +599,12 @@ onBeforeUnmount(() => {
                 <div class="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_rgba(34,211,238,1)] z-40 animate-hologram-scan pointer-events-none"></div>
                 <!-- 4图层丝滑轮播 -->
                 <div class="absolute inset-0 w-full h-full">
-                  <!-- 图层0：AI 大脑 -->
+                  <!-- 图层0：简历诊断 -->
                   <div 
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 0 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[0] = el" src="/video1.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 0" loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[0] = el" aria-label="简历诊断匿名示例" src="/career-demo-1.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 0" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层1：神经核心 -->
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 1 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[1] = el" src="/video2.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 1" loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[1] = el" aria-label="模拟面试匿名示例" src="/career-demo-2.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 1" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层2：数据光缆 -->
@@ -620,10 +620,10 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 2 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[2] = el" src="/video3.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 2" loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[2] = el" aria-label="职业规划匿名示例" src="/career-demo-3.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 2" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
-                  <!-- 图层3：现有内容（产品演示视频区 + 毛玻璃卡片） -->
+                  <!-- 图层3：现有内容（求职练习导览区 + 毛玻璃卡片） -->
                   <div 
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 3 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
@@ -637,45 +637,45 @@ onBeforeUnmount(() => {
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                           </svg>
                         </div>
-                        <p class="text-white font-semibold text-lg">产品演示视频区</p>
-                        <p class="text-gray-400 text-sm mt-2">demo.mp4 即将上线</p>
+                        <p class="text-white font-semibold text-lg">求职练习导览区</p>
+                        <p class="text-gray-400 text-sm mt-2">选择上方指示点，回看功能演示</p>
                       </div>
                     </div>
 
-                    <!-- 环绕卫星卡片1：简历评分 -->
+                    <!-- 环绕卫星卡片1：简历诊断 -->
                     <div class="glass-card hidden md:block absolute bottom-6 left-6 z-30 w-44 md:w-60 p-4 rounded-2xl bg-[#0a0a15]/50 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 hover:border-purple-400/40 hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_0_40px_rgba(168,85,247,0.3)] hover:-translate-y-2 animate-float-1">
                       <div class="flex items-center gap-3 mb-3">
                         <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center shadow-lg">
-                          <span class="text-white font-bold text-lg">95</span>
+                          <span class="text-white font-bold text-lg">01</span>
                         </div>
                         <div>
-                          <p class="text-white font-semibold text-sm mb-1">简历评分</p>
-                          <p class="text-gray-400 text-xs">超越90%候选人</p>
+                          <p class="text-white font-semibold text-sm mb-1">简历诊断</p>
+                          <p class="text-gray-400 text-xs">对照岗位，补充项目细节</p>
                         </div>
                       </div>
                       <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                        <div class="w-[95%] h-full bg-gradient-to-r from-purple-500 to-indigo-500 rounded-full"></div>
+                        <div class="w-full h-full bg-gradient-to-r from-purple-500 to-indigo-500 rounded-full"></div>
                       </div>
                     </div>
 
-                    <!-- 环绕卫星卡片2：面试通过率 -->
+                    <!-- 环绕卫星卡片2：模拟面试 -->
                     <div class="glass-card hidden md:block absolute top-6 right-6 z-30 w-44 md:w-60 p-4 rounded-2xl bg-[#0a0a15]/50 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 hover:border-cyan-400/40 hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_0_40px_rgba(34,211,238,0.3)] hover:-translate-y-2 animate-float-2">
                       <div class="flex items-center gap-3 mb-2">
-                        <span class="text-green-400 font-bold text-xl">+42%</span>
+                        <span class="text-green-400 font-bold text-xl">02</span>
                       </div>
-                      <p class="text-white font-semibold text-sm mb-1">面试通过率</p>
-                      <p class="text-gray-400 text-xs">AI模拟面试大幅提升通过率</p>
+                      <p class="text-white font-semibold text-sm mb-1">模拟面试</p>
+                      <p class="text-gray-400 text-xs">练习回答，复盘表达</p>
                     </div>
 
                     <!-- 环绕卫星卡片3：AI助手 -->
                     <div class="glass-card hidden md:block absolute bottom-6 right-6 z-30 w-44 md:w-60 p-4 rounded-2xl bg-[#0a0a15]/50 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 hover:border-pink-400/40 hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_0_40px_rgba(236,72,153,0.3)] hover:-translate-y-2 animate-float-3 flex flex-col items-start">
                       <div class="flex items-center gap-3 mb-3 w-full">
                         <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
-                          <span class="text-white font-bold text-lg">AI</span>
+                          <span class="text-white font-bold text-lg">03</span>
                         </div>
                         <div>
-                          <p class="text-white font-semibold text-sm mb-1">AI 助手</p>
-                          <p class="text-gray-400 text-xs">已为您生成 5 条高频面试题...</p>
+                          <p class="text-white font-semibold text-sm mb-1">职业规划</p>
+                          <p class="text-gray-400 text-xs">从目标岗位倒推学习路径</p>
                         </div>
                       </div>
                       <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
