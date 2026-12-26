@@ -47,55 +47,7 @@ const isScanPdfDetected = ref(false)
 const DIAGNOSIS_LABELS = ['keywordMatch', 'experienceQuality', 'dataDriven', 'skillCompleteness', 'layoutLogic', 'coreCompetitiveness']
 const DIAGNOSIS_LABEL_CN = ['关键词匹配', '经历含金量', '数据化程度', '技能完整性', '逻辑排版', '核心竞争力']
 
-const diagnosisScores = ref({
-  keywordMatch: 2,
-  experienceQuality: 2,
-  dataDriven: 2,
-  skillCompleteness: 2,
-  layoutLogic: 2,
-  coreCompetitiveness: 2
-})
-
-// 三阶段徽章：扫描 / 诊断 / 报告
-const STAGE_BADGES = [
-  { label: '扫描', tone: 'purple' },
-  { label: '诊断', tone: 'purple' },
-  { label: '报告', tone: 'purple' }
-]
-
-// 报告区空状态的"诊断完成后会得到什么"四张预告卡（仅展示层信息架构）
-const REPORT_PREVIEW_CARDS = [
-  {
-    label: '匹配度',
-    title: '岗位匹配度',
-    desc: '六维评分 + 综合分，量化简历与目标岗位的契合程度。',
-    icon: Target,
-    accent: 'purple'
-  },
-  {
-    label: '关键词缺口',
-    title: '关键词缺口',
-    desc: '识别 JD 中出现但简历未覆盖的硬技能与软技能词。',
-    icon: ListChecks,
-    accent: 'cyan'
-  },
-  {
-    label: 'STAR 表达',
-    title: 'STAR 表达建议',
-    desc: '把"我做了 X"改写成"情境 → 任务 → 行动 → 结果"。',
-    icon: BookOpen,
-    accent: 'pink'
-  },
-  {
-    label: '改写建议',
-    title: '可直接改写的语句',
-    desc: '逐条给出可粘回简历的优化句式与量化补充。',
-    icon: PenTool,
-    accent: 'emerald'
-  }
-]
-
-// 将诊断分数转换为 CyberRadarChart 所需的 chartData 格式
+const diagnosisScores = ref({})
 const cyberRadarChartData = computed(() => ({
   indicators: DIAGNOSIS_LABEL_CN.map(name => ({ name, max: 100 })),
   values: DIAGNOSIS_LABELS.map(key => diagnosisScores.value[key])
@@ -198,9 +150,8 @@ const startDiagnosis = async () => {
   diagnosisResult.value = ''
   displayedResult.value = ''
   error.value = ''
-  diagnosisScores.value = { keywordMatch: 2, experienceQuality: 2, dataDriven: 2, skillCompleteness: 2, layoutLogic: 2, coreCompetitiveness: 2 }
-
-  try {
+  diagnosisScores.value = {}
+try {
     const response = await fetch(`${API_BASE_URL}/resume/diagnose`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -252,6 +203,7 @@ const startDiagnosis = async () => {
       }
     }
 
+    if (!displayedResult.value) throw new Error("未收到报告，请重试。")
     if (displayedResult.value) {
       isComplete.value = true
       const scores = extractScoresFromResult(diagnosisResult.value)
@@ -384,388 +336,171 @@ const initResume = async () => {
     || ''
 }
 
-onMounted(() => { initResume() })
+const reading = ref(false)
+const compare = ref(false)
+const editor = ref(null)
+const snapshot = ref(null)
+const busy = computed(() => isParsing.value || isDiagnosing.value || isRestoring.value)
+function remember() {
+  snapshot.value = { text:resumeText.value, role:targetRole.value, jd:jdText.value }
+  compare.value = false
+}
+const changed = computed(() => isComplete.value && snapshot.value && (
+  snapshot.value.text !== resumeText.value || snapshot.value.role !== targetRole.value || snapshot.value.jd !== jdText.value))
+const scored = computed(() => isComplete.value && DIAGNOSIS_LABELS.every(k => Number.isFinite(diagnosisScores.value[k])))
+const quotes = computed(() => [...new Set(Array.from(displayedResult.value.matchAll(/[“「"]([^”」"\n]{4,120})[”」"]/g), m=>m[1]).filter(q=>resumeText.value.includes(q)))])
+async function locate(q) {
+  const start = resumeText.value.indexOf(q)
+  if (start < 0) return
+  reading.value = false
+  await nextTick()
+  editor.value.scrollIntoView({ block: 'center' })
+  editor.value.focus({ preventScroll: true })
+  editor.value.setSelectionRange(start,start+q.length)
+}
+async function run() {
+  remember()
+  reading.value = true
+  await nextTick()
+  if (window.matchMedia('(max-width:820px)').matches) window.scrollTo(0, 0)
+  await startDiagnosis()
+  await nextTick()
+  resultContainer.value?.scrollTo(0,0)
+}
+const checks = computed(()=>[
+  ['简历正文',resumeText.value.trim(),resumeText.value.trim()?'已载入，核对项目职责和结果后即可诊断。':'上传文件或粘贴文字，这是唯一必填项。'],
+  ['目标岗位',targetRole.value.trim(),targetRole.value.trim() || '填写职位名称，让建议更贴近求职方向。'],
+  ['岗位描述',jdText.value.trim(),jdText.value.trim()?'已添加岗位描述。':'加入招聘要求，便于逐项对照技能和经历。']
+])
+onMounted(async () => {
+  await initResume()
+  if (isComplete.value) { remember(); reading.value = true }
+})
 onUnmounted(() => {})
 </script>
 
 <template>
-  <div class="work-page resume-page min-h-[100dvh] bg-[#020205] text-gray-300 relative overflow-x-hidden">
-    <!-- 统一紫/青 blur 背景层 -->
-    <div class="absolute inset-0 pointer-events-none overflow-hidden">
-      <div class="absolute top-[-10%] left-[-5%] w-[50vw] h-[50vw] bg-purple-600/20 blur-[150px] rounded-full"></div>
-      <div class="absolute bottom-[-10%] right-[-5%] w-[50vw] h-[50vw] bg-cyan-600/15 blur-[150px] rounded-full"></div>
-    </div>
+<div class="studio" :class="{reading}">
+  <header>
+    <button @click="router.push('/dashboard')"><ArrowLeft/> 工作台</button>
+    <span>/</span><strong>简历诊断</strong>
+    <div class="engine"><GlobalProviderSwitcher compact placement="bottom-right"/></div>
+  </header>
+  <nav><button :aria-pressed="!reading" @click="reading=false">简历与岗位</button><button :aria-pressed="reading" @click="reading=true">诊断报告</button></nav>
+  <main>
+    <section class="source">
+      <div class="line"><h2><FileText/> 简历原文</h2><small>{{resumeCharCount}} 字</small>
+        <button class="link" :disabled="busy" @click="$refs.fileInput.click()"><Paperclip/>上传简历</button>
+      </div>
+      <input hidden ref="fileInput" type="file" :accept="ACCEPTED_EXTENSIONS" @change="handleFileSelect"/>
+      <div class="paper" :class="{over:dropZoneActive}" data-test="upload-dropzone"
+        @dragover.prevent="dropZoneActive=true" @dragleave="dropZoneActive=false" @drop.prevent="dropZoneActive=false; if(!busy) handleFileDrop($event)">
+        <button v-if="!resumeText" class="drop" :disabled="busy" @click="$refs.fileInput.click()">
+          <ScanLine/> 拖入文件，或点击上传
+          <small>PDF / Word / TXT / JPG / PNG / WEBP · 支持扫描件 OCR</small>
+        </button>
+        <small v-if="isParsing || uploadedFileName" role="status">{{isParsing ? (isScanPdfDetected?'视觉扫描中…':'正在解析…') : uploadedFileName}}</small>
+        <textarea ref="editor" aria-label="简历正文" v-model="resumeText" :readonly="busy" placeholder="也可以在这里直接粘贴简历正文…"></textarea>
+      </div>
+      <div class="line"><h2><Briefcase/> 目标岗位</h2><small>选填</small><button v-if="changed" class="link" @click="compare=!compare">{{compare?'收起':'对照诊断时的原文'}}</button></div>
+      <pre v-if="changed && compare">{{snapshot.text}}<template v-if="snapshot.role">
 
-    <!-- 返回按钮 - 页面级别 -->
-    <div class="absolute top-4 left-4 z-20">
-      <button
-        @click="router.push('/dashboard')"
-        class="flex items-center gap-2 text-cyan-400/70 hover:text-cyan-400 transition-all duration-300 group focus:outline-none focus:ring-2 focus:ring-cyan-400/50 focus:ring-offset-2 focus:ring-offset-[#020205] rounded-lg px-2 py-1"
-      >
-        <ArrowLeft class="w-4 h-4 group-hover:-translate-x-1 transition-transform duration-300" />
-        <span class="text-sm">返回工作台</span>
-      </button>
-    </div>
-
-    <!-- 顶部 AI Provider 切换器（compact） -->
-    <div class="absolute top-4 right-4 z-20">
-      <GlobalProviderSwitcher :compact="true" placement="bottom-right" />
-    </div>
-
-    <!-- 主内容：侧边栏 + Shell 主体 -->
-    <div class="work-frame relative z-10 flex flex-col lg:flex-row gap-4 lg:gap-6 px-3 md:px-6 pt-14 pb-8 max-w-[1280px] mx-auto">
-
-      <!-- Shell 主体 -->
-      <main class="flex-1 min-w-0">
-        <FeaturePageShell
-          title="简历诊断"
-            subtitle="上传或粘贴简历，对照目标岗位检查经历、关键词与表达。"
-          :stageBadges="STAGE_BADGES"
-          variant="purple"
-          max-width="1280px"
-        >
-          <!-- ============ Control 区：左输入 / 右目标 + JD ============ -->
-          <template #control>
-            <div class="control-grid grid grid-cols-1 lg:grid-cols-12 gap-4 p-2">
-              <!-- ── 左侧：扫描仪上传 + 简历预览（跨 7 列） ── -->
-              <div class="lg:col-span-7 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
-                    <ScanLine class="w-3.5 h-3.5 text-purple-400" />
-                      简历材料
-                  </h3>
-                  <span class="text-[10px] text-gray-500 font-mono">
-                      {{ isParsing ? '解析中' : (resumeCharCount > 0 ? '已读取' : '等待输入') }}
-                  </span>
-                </div>
-
-                <!-- 扫描仪 dropzone：扫描线 + 紫色边框辉光 -->
-                <div
-                  class="scanner-dropzone relative bg-white/[0.02] backdrop-blur-xl border rounded-xl p-5 cursor-pointer transition-all duration-300 overflow-hidden"
-                  :class="[
-                    dropZoneActive ? 'border-purple-400/60 bg-purple-500/[0.06] shadow-[0_0_28px_rgba(168,85,247,0.20)]' : 'border-white/[0.06]',
-                    isParsing ? 'scanner-dropzone--scanning' : '',
-                    resumeCharCount > 0 ? 'scanner-dropzone--has-data' : ''
-                  ]"
-                  @dragover.prevent="dropZoneActive = true; isDragging = true"
-                  @dragleave.prevent="dropZoneActive = false; isDragging = false"
-                  @drop.prevent="handleFileDrop"
-                  role="button" tabindex="0" aria-label="上传简历"
-                    @click="$refs.fileInput.click()" @keydown.enter.prevent="$refs.fileInput.click()"
-                    @keydown.space.prevent="$refs.fileInput.click()" data-test="upload-dropzone"
-                >
-                  <input type="file" @click.stop ref="fileInput" class="hidden" :accept="ACCEPTED_EXTENSIONS" @change="handleFileSelect" />
-                  <div class="scanner-dropzone__bar" aria-hidden="true"></div>
-
-                  <div class="flex items-center gap-3 relative z-10">
-                    <div
-                      class="w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-300"
-                      :class="dropZoneActive ? 'bg-purple-500/20 ring-1 ring-purple-400/40' : 'bg-white/[0.04]'"
-                    >
-                      <Paperclip class="w-4 h-4" :class="dropZoneActive ? 'text-purple-300' : 'text-gray-400'" />
-                    </div>
-                    <div class="flex-1 text-left min-w-0">
-                      <p class="text-sm text-gray-200">
-                        <span class="text-purple-300 cursor-pointer font-semibold underline-offset-2 hover:underline">点击上传简历</span>
-                        <span class="text-gray-400"> 或将文件拖入此处</span>
-                      </p>
-                      <p class="text-[11px] text-gray-500 mt-0.5">PDF / Word / TXT / JPG / PNG / WEBP · 扫描件自动 OCR</p>
-                    </div>
-                  </div>
-
-                  <p v-if="uploadedFileName && !isParsing" class="mt-3 text-xs text-purple-300/90 flex items-center gap-1.5 relative z-10">
-                    <FileText class="w-3.5 h-3.5" />
-                    <span class="truncate">已加载：{{ uploadedFileName }}</span>
-                  </p>
-                  <div v-if="isParsing" class="mt-3 flex items-center gap-2 relative z-10">
-                    <Loader2 class="w-3.5 h-3.5 text-purple-300 animate-spin" />
-                    <span class="text-xs text-purple-200">{{ isScanPdfDetected ? '深度视觉扫描中…' : '解析文件中…' }}</span>
-                  </div>
-                </div>
-
-                <!-- 简历内容预览 -->
-                <div class="flex items-center justify-between pt-1">
-                  <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">简历正文</h3>
-                  <span class="text-[10px] text-gray-500 font-mono">{{ resumeCharCount }} 字</span>
-                </div>
-                  <textarea v-model="resumeText" class="resume-copy" aria-label="简历正文"
-                    :readonly="isParsing || isDiagnosing" placeholder="直接粘贴简历，或上传文件后在这里核对正文。" />
-              </div>
-
-              <!-- ── 右侧：目标岗位 + JD（跨 5 列） ── -->
-              <div class="lg:col-span-5 space-y-3">
-                <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
-                  <Briefcase class="w-3.5 h-3.5 text-purple-400" />
-                  目标岗位
-                </h3>
-                <input
-                  aria-label="目标岗位" v-model="targetRole"
-                  type="text"
-                  placeholder="如：Java 后端开发工程师"
-                  class="w-full bg-white/[0.02] border border-white/[0.06] rounded-xl px-3 py-2 md:px-4 md:py-3 text-sm md:text-base text-gray-200 placeholder-gray-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/25 transition-all duration-300"
-                  data-test="target-role-input"
-                />
-
-                <div class="flex items-center justify-between pt-1">
-                  <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">岗位描述（可选）</h3>
-                  <span class="text-[10px] text-gray-500 font-mono">{{ jdCharCount }} 字</span>
-                </div>
-                <textarea aria-label="岗位描述"
-                  v-model="jdText"
-                  placeholder="粘贴目标岗位的 JD 内容，AI 会与简历做关键词与能力匹配……"
-                  rows="9"
-                  class="w-full bg-white/[0.02] border border-white/[0.06] rounded-xl px-3 py-2 md:px-4 md:py-3 text-xs md:text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/25 transition-all duration-300 resize-none leading-relaxed min-h-[220px]"
-                  data-test="jd-textarea"
-                ></textarea>
-
-                <!-- 表单完整度（仅 UI 提示，不影响业务） -->
-                <div class="pt-1">
-                  <div class="flex items-center justify-between text-[11px] text-gray-500 mb-1">
-                    <span>表单完整度</span>
-                    <span class="font-mono">{{ formReadiness }}%</span>
-                  </div>
-                  <div class="h-1 bg-white/5 rounded-full overflow-hidden">
-                    <div class="h-full bg-gradient-to-r from-purple-500/70 to-cyan-400/70 transition-all duration-500" :style="{ width: formReadiness + '%' }"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- ActionDock：触发诊断按钮 -->
-            <div class="form-actions">
-              <ActionDock align="right">
-                <template #secondary><span class="action-hint">{{ resumeText.trim() ? '可补充岗位描述，提高匹配分析的针对性。' : '先添加简历正文，即可开始诊断。' }}</span></template>
-                <template #primary>
-                  <button
-                    @click="startDiagnosis"
-                    :disabled="isDiagnosing || !resumeText.trim()"
-                    class="diagnose-cta bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-6 md:px-10 py-3 md:py-3.5 rounded-2xl font-semibold text-sm md:text-base shadow-lg shadow-purple-500/20 hover:shadow-xl hover:shadow-purple-500/40 hover:from-purple-500 hover:to-indigo-500 transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:bg-none disabled:bg-gray-600/30 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2"
-                    data-test="diagnose-trigger"
-                  >
-                    <Loader2 v-if="isDiagnosing" class="w-4 h-4 animate-spin" />
-                    <ScanLine v-else class="w-4 h-4" />
-                    {{ isDiagnosing ? '诊断中...' : '开始深度诊断' }}
-                  </button>
-                </template>
-              </ActionDock>
-            </div>
-
-            <!-- 错误展示区域：透传后端 / 网络错误原始内容，禁止任何前缀 / 后缀 / 模板包装文案 -->
-            <div
-              v-if="error"
-              class="mt-3 mx-2 bg-red-500/[0.06] border border-red-500/[0.20] rounded-xl p-3 text-xs text-red-300 text-center"
-              data-test="error-display"
-              role="alert"
-            >{{ error }}</div>
-          </template>
-
-          <!-- ============ Result 区：报告标题 + 雷达图 + 流式 Markdown ============ -->
-          <template #result>
-            <div class="result-zone flex flex-col min-h-[480px]">
-              <!-- 报告标题栏 -->
-              <div class="px-3 py-2 md:px-4 md:py-3 border-b border-white/[0.05] flex items-center justify-between bg-white/[0.012]">
-                <div class="flex items-center gap-2">
-                  <Bot class="w-4 h-4 text-purple-400" />
-                  <h2 class="text-sm font-semibold text-gray-200" data-test="report-title">AI 诊断报告</h2>
-                </div>
-                <div class="flex items-center gap-2">
-                  <!-- 朗读按钮（Beta）：仅在已有报告内容时显示，streaming 中禁用 -->
-                  <TTSButton
-                    v-if="displayedResult"
-                    variant="inline"
-                    :text="displayedResult"
-                    :cache-key="`resume:${currentSessionId}:diagnosis`"
-                    :disabled="isDiagnosing && !isComplete"
-                  />
-                  <div v-if="isComplete" class="flex items-center gap-1.5">
-                    <div class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div>
-                    <span class="text-xs text-green-400">分析完成</span>
-                  </div>
-                  <div v-else-if="isDiagnosing" class="flex items-center gap-1.5">
-                    <Loader2 class="w-3 h-3 animate-spin text-purple-400" />
-                    <span class="text-xs text-purple-300">导师正在查阅你的职业档案…</span>
-                  </div>
-                  <div v-else class="flex items-center gap-1.5">
-                    <div class="w-1.5 h-1.5 rounded-full bg-gray-500/60"></div>
-                    <span class="text-xs text-gray-500">待启动</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 报告内容 -->
-              <div ref="resultContainer" class="flex-1 overflow-y-auto p-4 md:p-6">
-                <!-- 六维雷达图 -->
-                <div v-if="isComplete" class="mb-6" data-test="radar-container">
-                  <div class="flex items-center gap-2 mb-3">
-                    <Sparkles class="w-4 h-4 text-purple-400" />
-                    <h3 class="text-sm font-semibold text-purple-300">六维简历评分</h3>
-                  </div>
-                  <CyberRadarChart :chartData="cyberRadarChartData" />
-                  <div class="grid grid-cols-6 gap-1 mt-3">
-                    <div
-                      v-for="(label, i) in DIAGNOSIS_LABEL_CN"
-                      :key="i"
-                      class="text-center"
-                      data-test="report-item"
-                    >
-                      <div class="text-sm font-bold text-purple-300">{{ diagnosisScores[DIAGNOSIS_LABELS[i]] }}</div>
-                      <div class="text-[9px] text-gray-500">{{ label }}</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div v-if="displayedResult" class="markdown-body max-w-full" data-test="report-item">
-                  <div v-html="marked.parse(displayedResult)"></div>
-                  <span v-if="!isComplete" class="inline-block w-2 h-[1.2em] bg-purple-500 animate-pulse rounded-sm ml-0.5 align-middle"></span>
-                </div>
-
-                <div v-else-if="isDiagnosing" class="flex flex-col items-center justify-center h-full text-center min-h-[320px]">
-                  <component
-                    v-if="StreamingLoaderComp"
-                    :is="StreamingLoaderComp"
-                    label="导师正在查阅你的职业档案..."
-                  />
-                  <div v-else class="relative mb-6">
-                    <div class="w-20 h-20 rounded-2xl bg-purple-500/[0.04] border border-purple-500/[0.10] flex items-center justify-center">
-                      <Loader2 class="w-8 h-8 text-purple-400 animate-spin" />
-                    </div>
-                    <div class="absolute -inset-2 rounded-2xl bg-purple-500/[0.02] blur-xl animate-pulse"></div>
-                  </div>
-                  <p class="text-purple-300/85 text-sm font-medium mt-4">导师正在查阅你的职业档案…</p>
-                  <p class="text-gray-500 text-xs mt-2 max-w-[260px]">正在深度分析简历、目标岗位与 JD，为你出具精准诊断报告。</p>
-                </div>
-
-                <!-- 空状态：4 张预告卡（替代单图标） -->
-                <div v-else class="space-y-5">
-                  <div class="flex items-start gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-purple-500/[0.06] border border-purple-500/[0.15] flex items-center justify-center flex-shrink-0 shadow-[0_0_16px_rgba(168,85,247,0.10)]">
-                      <FileText class="w-4 h-4 text-purple-300" />
-                    </div>
-                    <div>
-                      <p class="text-gray-200 text-sm font-medium">填写简历信息后开始深度诊断</p>
-                      <p class="text-gray-500 text-xs mt-1 leading-relaxed">诊断完成后，你将在这里得到以下四类输出：</p>
-                    </div>
-                  </div>
-
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div
-                      v-for="card in REPORT_PREVIEW_CARDS"
-                      :key="card.label"
-                      class="report-preview-card group rounded-xl p-3 border bg-white/[0.02] backdrop-blur-md transition-all duration-300"
-                      :class="`report-preview-card--${card.accent}`"
-                    >
-                      <div class="flex items-center gap-2 mb-1.5">
-                        <span class="report-preview-card__icon w-7 h-7 rounded-lg flex items-center justify-center">
-                          <component :is="card.icon" class="w-3.5 h-3.5" />
-                        </span>
-                        <span class="text-xs font-semibold text-gray-200">{{ card.title }}</span>
-                      </div>
-                      <p class="text-[11px] text-gray-400 leading-relaxed pl-9">{{ card.desc }}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 底部：模拟面试入口（保留原有功能入口） -->
-              <div v-if="isComplete" class="px-4 py-3 md:px-6 md:py-4 border-t border-white/[0.05] bg-gradient-to-r from-pink-600/[0.05] to-rose-600/[0.05]">
-                <button
-                  @click="goToMockInterview"
-                  class="w-full bg-gradient-to-r from-pink-500 to-rose-500 text-white py-3 rounded-xl font-semibold text-sm hover:shadow-lg hover:shadow-pink-500/25 transition-all duration-300 hover:-translate-y-0.5 flex items-center justify-center gap-2 group"
-                  data-test="mock-interview-cta"
-                >
-                  <svg class="w-4 h-4 group-hover:rotate-12 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="8" r="4" />
-                    <path d="M4 20c0-4 4-7 8-7s8 3 8 7" />
-                  </svg>
-                  已根据诊断生成专属题目，立即开启 AI 模拟面试
-                </button>
-              </div>
-            </div>
-          </template>
-        </FeaturePageShell>
-      </main>
-      <!-- 侧边栏：升学占位（顶部 / 左侧） -->
-      <aside class="education-note">
-        <SidebarEducationPlaceholder data-test="sidebar-placeholder" />
-      </aside>
-    </div>
-  </div>
+目标岗位 · {{snapshot.role}}</template><template v-if="snapshot.jd">
+岗位描述 · {{snapshot.jd}}</template></pre>
+      <input type="text" aria-label="目标岗位" data-test="target-role-input" v-model="targetRole" :readonly="busy" placeholder="例如：产品设计师"/>
+      <textarea class="jd" aria-label="岗位描述" v-model="jdText" :readonly="busy" placeholder="粘贴岗位描述，了解哪些要求还缺少经历支撑。"></textarea>
+      <div class="line"><small>岗位描述 {{jdCharCount}} 字 · 表单完整度 {{formReadiness}}%</small>
+        <button class="primary" data-test="diagnose-trigger" :disabled="busy || !resumeText.trim()" @click="run"><Sparkles/>{{isDiagnosing?'诊断中…':isComplete?'重新诊断':'开始诊断'}}</button>
+      </div>
+    </section>
+    <section class="report" ref="resultContainer">
+      <div class="line"><h2 data-test="report-title"><ScanLine/> 诊断报告</h2>
+        <small role="status">{{busy?'处理中':changed?'材料已修改 · 报告对应上次提交':isComplete?'已完成':error?'未完成':'等待诊断'}}</small>
+        <TTSButton v-if="displayedResult" variant="inline" :text="displayedResult" :cache-key="'resume:'+currentSessionId+':diagnosis'" :disabled="isDiagnosing"/>
+      </div>
+      <div v-if="error" role="alert" data-test="error-display">{{error}} <button class="link" @click="reading=false">检查材料</button></div>
+      <template v-if="displayedResult">
+        <div class="summary" v-if="scored" data-test="radar-container">
+          <CyberRadarChart :chartData="cyberRadarChartData" height="204px"/>
+          <div><div class="measure" v-for="(k,i) in DIAGNOSIS_LABELS" :key="k" data-test="report-item">{{DIAGNOSIS_LABEL_CN[i]}}<meter min="0" max="100" :value="diagnosisScores[k]"/><b>{{diagnosisScores[k]}}</b></div></div>
+        </div>
+        <p v-else-if="isComplete">本次报告未提供完整的六维评分。</p>
+        <div v-if="quotes.length" class="evidence"><strong>对照原文</strong> · 选择报告引用，定位到简历中修改
+          <button v-for="q in quotes" :key="q" @click="locate(q)">“{{q}}” ↗</button>
+        </div>
+        <article class="markdown-body" data-test="report-item" v-html="marked.parse(displayedResult)"/>
+        <button class="primary" v-if="isComplete" @click="goToMockInterview" data-test="mock-interview-cta">用当前简历模拟面试 ↗</button>
+      </template>
+      <p v-else-if="busy">正在读取材料，请稍候…</p>
+      <template v-else>
+        <div class="intro"><div><small>诊断准备</small><h1>{{resumeText.trim()?'检查岗位匹配度':'从一份简历开始'}}</h1><p>结合岗位要求，找出需要补充的经历和成果。</p></div>
+          <svg viewBox="0 0 160 160" aria-hidden="true"><g v-for="n in 12" :key="n" :transform="'rotate('+n*5+' 80 80)'"><path d="M80 10 141 45 141 115 80 150 19 115 19 45Z" fill="none" stroke="#b799ff" :opacity="n/14"/></g></svg>
+        </div>
+        <h3>材料检查</h3>
+        <div class="check" v-for="(item,i) in checks" :key="i"><b>{{item[1]?'✓':'0'+(i+1)}}</b><div><strong>{{item[0]}}</strong><p>{{item[2]}}</p></div></div>
+        <h3>报告评估维度</h3><div class="keys"><span v-for="d in DIAGNOSIS_LABEL_CN" :key="d">{{d}}</span></div>
+      </template>
+    </section>
+  </main>
+  <footer><SidebarEducationPlaceholder data-test="sidebar-placeholder"/></footer>
+</div>
 </template>
-
 <style scoped>
-*::-webkit-scrollbar {
-  width: 5px;
-}
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-*::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 3px;
-}
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-/* ── 扫描仪 dropzone：扫描线 + 紫色辉光 ────────────────────── */
-.scanner-dropzone {
-  isolation: isolate;
-}
-.scanner-dropzone__bar {
-  position: absolute;
-  inset: -20% 0 auto 0;
-  height: 30%;
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    rgba(168, 85, 247, 0.10) 45%,
-    rgba(168, 85, 247, 0.22) 55%,
-    transparent 100%
-  );
-  filter: blur(2px);
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(0);
-  z-index: 0;
-}
-.scanner-dropzone--scanning .scanner-dropzone__bar {
-  opacity: 1;
-  animation: scanner-bar-sweep 2.4s ease-in-out infinite;
-}
-.scanner-dropzone--has-data {
-  border-color: rgba(168, 85, 247, 0.30);
-  box-shadow: 0 0 18px rgba(168, 85, 247, 0.10) inset;
-}
-@keyframes scanner-bar-sweep {
-  0%   { transform: translateY(0%);   opacity: 0; }
-  10%  { opacity: 0.9; }
-  90%  { opacity: 0.9; }
-  100% { transform: translateY(420%); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .scanner-dropzone--scanning .scanner-dropzone__bar { animation: none; }
-}
-
-/* ── 报告区空状态预告卡 ──────────────────────────────────────── */
-.report-preview-card {
-  transition: transform 0.2s ease-out, border-color 0.2s, box-shadow 0.2s;
-}
-.report-preview-card:hover {
-  transform: translateY(-1px);
-}
-.report-preview-card--purple   { border-color: rgba(168,85,247,0.25); }
-.report-preview-card--cyan     { border-color: rgba(34,211,238,0.25); }
-.report-preview-card--pink     { border-color: rgba(236,72,153,0.25); }
-.report-preview-card--emerald  { border-color: rgba(16,185,129,0.25); }
-.report-preview-card--purple:hover   { box-shadow: 0 0 18px rgba(168,85,247,0.18); }
-.report-preview-card--cyan:hover     { box-shadow: 0 0 18px rgba(34,211,238,0.18); }
-.report-preview-card--pink:hover     { box-shadow: 0 0 18px rgba(236,72,153,0.18); }
-.report-preview-card--emerald:hover  { box-shadow: 0 0 18px rgba(16,185,129,0.18); }
-.report-preview-card--purple .report-preview-card__icon  { background: rgba(168,85,247,0.14); color: #d8b4fe; }
-.report-preview-card--cyan .report-preview-card__icon    { background: rgba(34,211,238,0.14);  color: #67e8f9; }
-.report-preview-card--pink .report-preview-card__icon    { background: rgba(236,72,153,0.14);  color: #f9a8d4; }
-.report-preview-card--emerald .report-preview-card__icon { background: rgba(16,185,129,0.14);  color: #6ee7b7; }
-
+.studio{min-height:100dvh;background:#11101a;color:#f4f1ff;--line:#383445;--muted:#bbb7cd;padding:0 4vw 28px}
+header,.line,h2,button,nav,.intro,.check,.measure{display:flex;align-items:center;gap:10px}
+header,main,footer,nav{max-width:1410px;margin:auto}
+header{height:72px;border-bottom:1px solid var(--line);margin-bottom:24px}
+header button,small,p,.evidence{color:var(--muted);font-size:14px}
+.engine{margin-left:auto}
+main{display:grid;grid-template-columns:1fr 1.15fr;gap:22px}
+section{min-width:0;background:#1b1927;border:1px solid var(--line);border-radius:20px;padding:0 24px 22px;overflow-wrap:anywhere}
+.line{min-height:66px;flex-wrap:wrap}
+.line small{margin-left:auto;font-size:12px}
+h2{font-size:18px;font-weight:650}
+svg{width:18px;height:18px;color:#b99aff}
+.link{color:#c4aaff;font-size:14px}
+button{cursor:pointer}
+button:hover{filter:brightness(1.2)}
+:focus-visible{outline:2px solid #c4aaff;outline-offset:2px}
+.paper,input[type=text],textarea.jd,pre{background:#12111c;border:1px solid #454053;border-radius:12px;width:100%;padding:14px}
+.paper{display:flex;flex-direction:column;gap:12px;min-height:340px}
+.paper:focus-within,.over{border-color:#ad89ff}
+.paper textarea{flex:1;outline:none;resize:none;line-height:1.85;min-height:150px}
+.drop{border:1px dashed #8261b7;border-radius:10px;background:#282139;flex-direction:column;justify-content:center;padding:22px 10px;color:#dfceff}
+.drop svg{width:30px;height:30px}
+.drop small{font-size:12px}
+textarea.jd{height:104px;margin:12px 0;resize:vertical}
+textarea::placeholder,input::placeholder{color:#9f99b3}
+pre{white-space:pre-wrap;max-height:220px;overflow:auto;margin-bottom:10px}
+.primary{background:#784ae2;border-radius:10px;padding:12px 18px;font-weight:600;justify-content:center}
+.primary svg{color:white}
+.primary:disabled{background:#39354b;color:#c6bed9;cursor:default}
+.report{max-height:max(750px,calc(100dvh - 120px));overflow:auto}
+.report>.line{border-bottom:1px solid var(--line);margin-bottom:18px}
+.intro{justify-content:space-between;padding:20px 24px;background:linear-gradient(110deg,#302348,#211d37);border-radius:14px}
+.intro svg{width:30%;height:auto;flex:none}
+.intro small,.check b{color:#c6abff}
+h1{font-size:clamp(22px,2vw,32px);font-weight:650;margin:9px 0}
+p{line-height:1.75}
+h3{font-size:16px;font-weight:600;margin:25px 0 10px}
+.check{border-bottom:1px solid var(--line);padding:14px 0;gap:18px}
+.check b{font:14px monospace}
+.check strong{font-size:15px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.keys span{padding:10px 0;background:#262235;text-align:center;border-radius:8px;font-size:14px;color:#d3c8e9}
+.summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px}
+.measure{font-size:13px;margin:9px 0}
+meter{min-width:0;flex:1}
+meter::-webkit-meter-optimum-value{background:#ac8aff}
+.measure b{width:25px;color:#d6baff}
+.evidence{background:#2b2341;border-left:3px solid #ad84ff;padding:14px 16px;margin:16px 0}
+.evidence button{color:#e0d3ff;margin-top:9px;text-align:left}
+article{margin:20px 0}
+[role=alert]{color:#ffbcb9}
+footer{width:210px;padding-top:18px}
+nav{display:none}
+@media(max-width:1100px){.studio{padding-inline:2vw}main{gap:12px}section{padding-inline:15px}.summary{grid-template-columns:1fr}.intro{padding:16px}.keys span{font-size:12px}}
+@media(max-width:820px){.studio{padding-inline:12px}header{height:60px;font-size:14px;gap:6px;margin-bottom:12px}header button{font-size:0;gap:0;padding:7px}main{display:block}nav{display:flex;margin-bottom:12px;background:#211e30;border-radius:10px;padding:4px}nav button{flex:1;justify-content:center;padding:9px;font-size:14px}nav [aria-pressed=true]{background:#53368f;border-radius:8px}.studio:not(.reading) .report,.reading .source{display:none}.report{max-height:none}.paper{min-height:250px}.line{min-height:56px;gap:6px}h2{font-size:16px}.source>.line:last-child{justify-content:space-between}.source>.line:last-child small{margin:0}.primary{font-size:14px;padding:11px}.drop{padding:14px 6px}.intro svg{width:23%}.intro h1{font-size:19px}.intro p{font-size:13px}.keys{grid-template-columns:repeat(2,1fr)}}
 .markdown-body {
   color: rgba(233, 213, 255, 0.9);
   font-size: 14px;
@@ -900,5 +635,3 @@ onUnmounted(() => {})
   margin: 1.2em 0;
 }
 </style>
-
-<style src="./workflow.css"></style>
