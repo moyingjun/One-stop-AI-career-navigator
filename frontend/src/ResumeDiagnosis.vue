@@ -389,7 +389,7 @@ onUnmounted(() => {})
 </script>
 
 <template>
-  <div class="resume-page min-h-[100dvh] bg-[#020205] text-gray-300 relative overflow-x-hidden">
+  <div class="work-page resume-page min-h-[100dvh] bg-[#020205] text-gray-300 relative overflow-x-hidden">
     <!-- 统一紫/青 blur 背景层 -->
     <div class="absolute inset-0 pointer-events-none overflow-hidden">
       <div class="absolute top-[-10%] left-[-5%] w-[50vw] h-[50vw] bg-purple-600/20 blur-[150px] rounded-full"></div>
@@ -413,17 +413,13 @@ onUnmounted(() => {})
     </div>
 
     <!-- 主内容：侧边栏 + Shell 主体 -->
-    <div class="relative z-10 flex flex-col lg:flex-row gap-4 lg:gap-6 px-3 md:px-6 pt-14 pb-8 max-w-[1280px] mx-auto">
-      <!-- 侧边栏：升学占位（顶部 / 左侧） -->
-      <aside class="w-full lg:w-[220px] lg:flex-shrink-0 lg:sticky lg:top-14 lg:self-start">
-        <SidebarEducationPlaceholder data-test="sidebar-placeholder" />
-      </aside>
+    <div class="work-frame relative z-10 flex flex-col lg:flex-row gap-4 lg:gap-6 px-3 md:px-6 pt-14 pb-8 max-w-[1280px] mx-auto">
 
       <!-- Shell 主体 -->
       <main class="flex-1 min-w-0">
         <FeaturePageShell
           title="简历诊断"
-          subtitle="AI 简历扫描 · JD 匹配 · STAR 表达优化"
+            subtitle="上传或粘贴简历，对照目标岗位检查经历、关键词与表达。"
           :stageBadges="STAGE_BADGES"
           variant="purple"
           max-width="1280px"
@@ -436,10 +432,10 @@ onUnmounted(() => {})
                 <div class="flex items-center justify-between">
                   <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
                     <ScanLine class="w-3.5 h-3.5 text-purple-400" />
-                    简历扫描入口
+                      简历材料
                   </h3>
                   <span class="text-[10px] text-gray-500 font-mono">
-                    SCAN STATUS · {{ isParsing ? 'PARSING' : (resumeCharCount > 0 ? 'READY' : 'IDLE') }}
+                      {{ isParsing ? '解析中' : (resumeCharCount > 0 ? '已读取' : '等待输入') }}
                   </span>
                 </div>
 
@@ -454,9 +450,11 @@ onUnmounted(() => {})
                   @dragover.prevent="dropZoneActive = true; isDragging = true"
                   @dragleave.prevent="dropZoneActive = false; isDragging = false"
                   @drop.prevent="handleFileDrop"
-                  data-test="upload-dropzone"
+                  role="button" tabindex="0" aria-label="上传简历"
+                    @click="$refs.fileInput.click()" @keydown.enter.prevent="$refs.fileInput.click()"
+                    @keydown.space.prevent="$refs.fileInput.click()" data-test="upload-dropzone"
                 >
-                  <input type="file" ref="fileInput" class="hidden" :accept="ACCEPTED_EXTENSIONS" @change="handleFileSelect" />
+                  <input type="file" @click.stop ref="fileInput" class="hidden" :accept="ACCEPTED_EXTENSIONS" @change="handleFileSelect" />
                   <div class="scanner-dropzone__bar" aria-hidden="true"></div>
 
                   <div class="flex items-center gap-3 relative z-10">
@@ -468,7 +466,7 @@ onUnmounted(() => {})
                     </div>
                     <div class="flex-1 text-left min-w-0">
                       <p class="text-sm text-gray-200">
-                        <span class="text-purple-300 cursor-pointer font-semibold underline-offset-2 hover:underline" @click="$refs.fileInput.click()">点击上传简历</span>
+                        <span class="text-purple-300 cursor-pointer font-semibold underline-offset-2 hover:underline">点击上传简历</span>
                         <span class="text-gray-400"> 或将文件拖入此处</span>
                       </p>
                       <p class="text-[11px] text-gray-500 mt-0.5">PDF / Word / TXT / JPG / PNG / WEBP · 扫描件自动 OCR</p>
@@ -490,10 +488,8 @@ onUnmounted(() => {})
                   <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">简历正文</h3>
                   <span class="text-[10px] text-gray-500 font-mono">{{ resumeCharCount }} 字</span>
                 </div>
-                <div class="bg-white/[0.02] border border-white/[0.06] rounded-xl p-3 text-xs md:text-sm text-gray-300 leading-relaxed min-h-[200px] max-h-[320px] overflow-y-auto whitespace-pre-wrap font-mono tracking-[0.01em]">
-                  <span v-if="resumeText">{{ resumeText }}</span>
-                  <span v-else class="text-gray-500 not-italic">尚未读取简历内容。上传文件、粘贴扫描件，或将文本直接拖入上方扫描入口，简历正文会显示在这里供 AI 分析。</span>
-                </div>
+                  <textarea v-model="resumeText" class="resume-copy" aria-label="简历正文"
+                    :readonly="isParsing || isDiagnosing" placeholder="直接粘贴简历，或上传文件后在这里核对正文。" />
               </div>
 
               <!-- ── 右侧：目标岗位 + JD（跨 5 列） ── -->
@@ -503,7 +499,7 @@ onUnmounted(() => {})
                   目标岗位
                 </h3>
                 <input
-                  v-model="targetRole"
+                  aria-label="目标岗位" v-model="targetRole"
                   type="text"
                   placeholder="如：Java 后端开发工程师"
                   class="w-full bg-white/[0.02] border border-white/[0.06] rounded-xl px-3 py-2 md:px-4 md:py-3 text-sm md:text-base text-gray-200 placeholder-gray-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/25 transition-all duration-300"
@@ -514,7 +510,7 @@ onUnmounted(() => {})
                   <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">岗位描述（可选）</h3>
                   <span class="text-[10px] text-gray-500 font-mono">{{ jdCharCount }} 字</span>
                 </div>
-                <textarea
+                <textarea aria-label="岗位描述"
                   v-model="jdText"
                   placeholder="粘贴目标岗位的 JD 内容，AI 会与简历做关键词与能力匹配……"
                   rows="9"
@@ -536,8 +532,9 @@ onUnmounted(() => {})
             </div>
 
             <!-- ActionDock：触发诊断按钮 -->
-            <div class="mt-4 px-2">
+            <div class="form-actions">
               <ActionDock align="right">
+                <template #secondary><span class="action-hint">{{ resumeText.trim() ? '可补充岗位描述，提高匹配分析的针对性。' : '先添加简历正文，即可开始诊断。' }}</span></template>
                 <template #primary>
                   <button
                     @click="startDiagnosis"
@@ -687,6 +684,10 @@ onUnmounted(() => {})
           </template>
         </FeaturePageShell>
       </main>
+      <!-- 侧边栏：升学占位（顶部 / 左侧） -->
+      <aside class="education-note">
+        <SidebarEducationPlaceholder data-test="sidebar-placeholder" />
+      </aside>
     </div>
   </div>
 </template>
@@ -899,3 +900,5 @@ onUnmounted(() => {})
   margin: 1.2em 0;
 }
 </style>
+
+<style src="./workflow.css"></style>

@@ -308,7 +308,7 @@ onUnmounted(() => {})
 </script>
 
 <template>
-  <div class="min-h-[100dvh] relative overflow-hidden bg-[#020205]">
+  <div class="work-page plan-page min-h-[100dvh] relative overflow-hidden bg-[#020205]">
     <!-- 统一紫/青 blur 背景层 -->
     <div class="absolute inset-0 pointer-events-none overflow-hidden">
       <div class="absolute top-[-10%] left-[-5%] w-[50vw] h-[50vw] bg-purple-600/20 blur-[150px] rounded-full"></div>
@@ -328,7 +328,7 @@ onUnmounted(() => {})
 
     <!-- 主内容：FeaturePageShell 三段骨架（Hero / Control / Result） -->
     <div class="relative z-10 w-full min-h-[100dvh] pt-14 pb-6 overflow-y-auto">
-      <div class="max-w-[1280px] mx-auto px-4 md:px-6">
+      <div class="work-frame max-w-[1280px] mx-auto px-4 md:px-6">
         <FeaturePageShell
           title="职业规划"
           subtitle="阶段路线 · 能力缺口 · 行动蓝图"
@@ -346,10 +346,10 @@ onUnmounted(() => {})
                   </div>
                   <div>
                     <h1 class="text-2xl md:text-3xl font-bold text-white tracking-tight" data-test="career-page-title">
-                      🧭 职业规划
+                      职业规划
                     </h1>
                     <p class="text-xs md:text-sm text-cyan-200/80 mt-1">
-                      {{ isGenerating ? '导师正在查阅你的职业档案…' : '阶段路线 · 能力缺口 · 行动蓝图' }}
+                      {{ isGenerating ? '正在分析你的经历和目标…' : '明确方向，把职业目标拆成阶段任务。' }}
                     </p>
                   </div>
                 </div>
@@ -378,10 +378,10 @@ onUnmounted(() => {})
 
           <!-- ============ Control：画像卡 + 困惑输入（左 5 / 右 7） ============ -->
           <template #control>
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
+            <div class="plan-grid grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
               <!-- ── 左侧：用户画像卡 + 升学占位（跨 5 列） ── -->
               <div class="lg:col-span-5 space-y-3">
-                <SidebarEducationPlaceholder />
+
 
                 <!-- 用户画像卡 -->
                 <div class="profile-card rounded-xl border bg-white/[0.02] backdrop-blur-xl p-4 transition-all duration-300"
@@ -389,7 +389,7 @@ onUnmounted(() => {})
                   <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-2">
                       <UserCircle2 class="w-5 h-5" :class="isResumeValid ? 'text-cyan-300' : 'text-amber-300'" />
-                      <h2 class="text-sm font-bold" :class="isResumeValid ? 'text-cyan-300' : 'text-amber-300'">用户画像</h2>
+                      <h2 class="text-sm font-bold" :class="isResumeValid ? 'text-cyan-300' : 'text-amber-300'">个人背景</h2>
                     </div>
                     <span
                       v-if="isResumeValid"
@@ -398,7 +398,7 @@ onUnmounted(() => {})
                     <span
                       v-else
                       class="text-[10px] font-medium text-amber-300/90 px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10"
-                    >未读取 · 走通用规划</span>
+                    >通用规划</span>
                   </div>
 
                   <template v-if="isResumeValid">
@@ -419,8 +419,8 @@ onUnmounted(() => {})
                   </template>
                   <template v-else>
                     <p class="text-xs text-amber-200/85 leading-relaxed">
-                      暂未读取简历内容，AI 将基于你右侧的"职业困惑"生成<strong class="text-amber-100">通用规划</strong>。<br />
-                      想得到更贴合简历的方案？回到简历诊断完成上传，再回到此页即可。
+                        尚未添加简历。你仍可根据当前问题生成<strong>通用规划</strong>。
+                        <RouterLink to="/resume-diagnosis" class="resume-link">前往简历诊断 ↗</RouterLink>
                     </p>
                   </template>
                 </div>
@@ -436,15 +436,15 @@ onUnmounted(() => {})
                     </div>
                     <span class="text-[10px] text-cyan-400/60 font-mono hidden sm:block">背景 · 目标 · 时间窗 · 限制</span>
                   </div>
-                  <textarea
+                  <textarea aria-label="你的职业困惑"
                     v-model="userConfusion"
                     rows="6"
-                    placeholder="例如：我现在在传统行业做运营，想转前端开发，希望 6 个月内拿到一线大厂的初级前端 offer，业余时间每天 2-3 小时，应该如何规划？"
+                    placeholder="例如，我在做运营，想在半年内转向前端开发。每天能学两小时，应该先做哪些项目？"
                     class="career-confusion-textarea w-full rounded-xl px-4 py-3 text-sm md:text-base resize-none focus:outline-none backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 bg-black/60 border border-cyan-500/20 text-cyan-100 placeholder-cyan-300/45 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-500/25 focus:shadow-[0_0_24px_rgba(34,211,238,0.18)] min-h-[180px]"
                     data-test="career-confusion-input"
                   ></textarea>
                   <p class="mt-1.5 text-[11px] text-cyan-300/55 leading-relaxed">
-                    输入越具体（当前背景、目标方向、时间窗口、限制条件），AI 的规划越精准。
+                    写下目前的工作、想去的方向，以及可以投入的时间。
                   </p>
                 </div>
 
@@ -562,7 +562,7 @@ onUnmounted(() => {})
                     <Map class="w-4 h-4 text-cyan-300" />
                   </div>
                   <div>
-                    <p class="text-gray-100 text-sm font-medium">输入你的职业困惑，开启 AI 蓝图生成</p>
+                    <p class="text-gray-100 text-sm font-medium">路线图示例</p>
                     <p class="text-gray-500 text-xs mt-1 leading-relaxed">
                       AI 将结合简历与目标，输出三段路线图、能力缺口对照、以及可立即执行的行动任务。
                     </p>
@@ -606,6 +606,7 @@ onUnmounted(() => {})
             </div>
           </template>
         </FeaturePageShell>
+          <div class="education-note"><SidebarEducationPlaceholder /></div>
       </div>
     </div>
   </div>
@@ -855,3 +856,5 @@ textarea::-webkit-scrollbar-thumb:hover {
   margin: 1.2em 0;
 }
 </style>
+
+<style src="./workflow.css"></style>
