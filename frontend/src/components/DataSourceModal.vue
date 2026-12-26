@@ -16,7 +16,7 @@ import { computed } from 'vue'
 import { X, Database, Clock, Tag } from 'lucide-vue-next'
 import { useUserStore } from '@/stores/userStore.js'
 import { formatRecordTime } from '@/utils/dateFormat.js'
-import { hasNonZeroScores } from '@/utils/radarMapping.js'
+import { hasAssessment, RESUME_INDICATORS, INTERVIEW_INDICATORS } from '@/utils/radarMapping.js'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -118,7 +118,7 @@ function closeModal() {
                     </span>
                     <!-- 简历/面试 才需要"无评分"徽章；career 不需要 scores -->
                     <span
-                      v-if="(activeType === 'resume' || activeType === 'interview') && !hasNonZeroScores(record.scores)"
+                      v-if="(activeType === 'resume' || activeType === 'interview') && !hasAssessment(record.scores, activeType === 'resume' ? RESUME_INDICATORS : INTERVIEW_INDICATORS)"
                       class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] border border-gray-600/40 bg-gray-700/30 text-gray-500 shrink-0"
                     >
                       无评分

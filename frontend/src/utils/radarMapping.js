@@ -54,7 +54,7 @@ function clampScore(value) {
   return Math.max(0, Math.min(100, num))
 }
 
-function safeParseScores(scores) {
+export function safeParseScores(scores) {
   if (!scores) return null
   if (typeof scores === 'object') return scores
   if (typeof scores === 'string') {
@@ -168,4 +168,14 @@ export function mapResumeScores(rawScores) {
 /** @deprecated 改用 buildInterviewRadarData */
 export function mapInterviewScores(rawScores) {
   return mapScoresWithTable(rawScores, INTERVIEW_TO_RADAR)
+}
+
+// An explicit zero is an assessment. Missing dimensions have no score.
+export function isScore(value) {
+  return (typeof value === 'number' || (typeof value === 'string' && value.trim() !== ''))
+    && Number.isFinite(Number(value))
+}
+export function hasAssessment(scores, dimensions) {
+  const parsed = safeParseScores(scores)
+  return dimensions.some(({ key }) => isScore(parsed?.[key]))
 }

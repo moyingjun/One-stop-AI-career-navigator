@@ -19,9 +19,7 @@ import { useLlmProviderStore } from '@/stores/llmProviderStore'
 import {
   buildResumeRadarData,
   buildInterviewRadarData,
-  emptyResumeRadar,
-  emptyInterviewRadar,
-  hasNonZeroScores
+  RESUME_INDICATORS, INTERVIEW_INDICATORS, safeParseScores, hasAssessment, isScore
 } from '@/utils/radarMapping.js'
 import { formatRecordTime, getRecordTimestamp } from '@/utils/dateFormat.js'
 import CyberRadarChart from '@/components/CyberRadarChart.vue'
@@ -50,39 +48,33 @@ const manualResumeRecord = ref(null)
 const manualInterviewRecord = ref(null)
 
 // ── Radar tab 独立数据源（每 tab 使用各自原始六维）────────
-const displayedRadarData = computed(() => {
-  if (activeDataTab.value === 'resume') {
-    // 优先：手动选择的简历记录
-    if (manualResumeRecord.value) {
-      return buildResumeRadarData(manualResumeRecord.value.scores)
-    }
-    // 兜底：bento 池中最近一次简历诊断（通过 computed 派生）
-    const latest = resumeRadarRecords.value[0]
-    if (latest) return buildResumeRadarData(latest.scores)
-    return emptyResumeRadar()
-  }
-
-  if (activeDataTab.value === 'interview') {
-    if (manualInterviewRecord.value) {
-      return buildInterviewRadarData(manualInterviewRecord.value.scores)
-    }
-    const latest = interviewRadarRecords.value[0]
-    if (latest) return buildInterviewRadarData(latest.scores)
-    return emptyInterviewRadar()
-  }
-
-  // career tab：返回空态简历指标占位（实际模板不渲染雷达）
-  return emptyResumeRadar()
+const selectedScores = computed(() => {
+  const records = activeDataTab.value === 'interview' ? interviewRadarRecords : resumeRadarRecords
+  const manual = activeDataTab.value === 'interview' ? manualInterviewRecord : manualResumeRecord
+  return safeParseScores((manual.value || records.value[0])?.scores)
 })
-
-// ── 条形列表数据：与 radar chart 同源 ──────────────────────
+const displayedRadarData = computed(() => {
+  const build = activeDataTab.value === 'interview' ? buildInterviewRadarData : buildResumeRadarData
+  return build(selectedScores.value)
+})
 const displayedRadarItems = computed(() => {
-  const data = displayedRadarData.value
-  return data.indicators.map((ind, i) => ({
-    name: ind.name,
-    value: data.values[i] || 0
+  const dimensions = activeDataTab.value === 'interview' ? INTERVIEW_INDICATORS : RESUME_INDICATORS
+  return dimensions.map(({name, key}, index) => ({
+    name,
+    value: isScore(selectedScores.value?.[key]) ? displayedRadarData.value.values[index] : null
   }))
 })
+const completeRadar = computed(() => displayedRadarItems.value.every(item => item.value !== null))
+const menuOpen = ref(false)
+const menuToggle = ref(null)
+function dismissNavItem(event) {
+  if (event.target.closest('button, .menu-item, .logo')) menuOpen.value = false
+}
+function closeMenu() {
+  if (!menuOpen.value) return
+  menuOpen.value = false
+  nextTick(() => menuToggle.value?.focus())
+}
 
 // ── DataSourceModal 数据源（按当前 tab 筛选）────────────────
 const dataSourceRecords = computed(() => {
@@ -112,7 +104,7 @@ const handleDataSourceSelect = (record) => {
   // 简历诊断记录
   if (t === RECORD_TYPES.RESUME_DIAGNOSIS) {
     activeDataTab.value = 'resume'
-    if (hasNonZeroScores(record.scores)) {
+    if (hasAssessment(record.scores, RESUME_INDICATORS)) {
       manualResumeRecord.value = record
       userStore.activeDataSourceId = record.id
       showToastMsg('已切换雷达数据源', 1500)
@@ -126,7 +118,7 @@ const handleDataSourceSelect = (record) => {
   // 模拟面试记录
   if (t === RECORD_TYPES.INTERVIEW) {
     activeDataTab.value = 'interview'
-    if (hasNonZeroScores(record.scores)) {
+    if (hasAssessment(record.scores, INTERVIEW_INDICATORS)) {
       manualInterviewRecord.value = record
       userStore.activeDataSourceId = record.id
       showToastMsg('已切换雷达数据源', 1500)
@@ -243,14 +235,14 @@ const bentoRecordsPool = ref([])
 // 按类型分类 & 排序的最近 10 条记录（computed 派生）
 const resumeRadarRecords = computed(() => {
   return bentoRecordsPool.value
-    .filter(r => normalizeRecordType(r).type === RECORD_TYPES.RESUME_DIAGNOSIS && hasNonZeroScores(r.scores))
+    .filter(r => normalizeRecordType(r).type === RECORD_TYPES.RESUME_DIAGNOSIS && hasAssessment(r.scores, RESUME_INDICATORS))
     .sort((a, b) => getRecordTimestamp(b) - getRecordTimestamp(a))
     .slice(0, 10)
 })
 
 const interviewRadarRecords = computed(() => {
   return bentoRecordsPool.value
-    .filter(r => normalizeRecordType(r).type === RECORD_TYPES.INTERVIEW && hasNonZeroScores(r.scores))
+    .filter(r => normalizeRecordType(r).type === RECORD_TYPES.INTERVIEW && hasAssessment(r.scores, INTERVIEW_INDICATORS))
     .sort((a, b) => getRecordTimestamp(b) - getRecordTimestamp(a))
     .slice(0, 10)
 })
@@ -1640,7 +1632,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-container bg-[#020205] h-screen w-screen relative overflow-hidden flex text-gray-300">
+  <div @keydown.esc="closeMenu" class="app-container bg-[#020205] h-screen w-screen relative overflow-hidden flex text-gray-300">
     <transition name="toast-slide">
       <div
         v-if="showToast"
@@ -1708,9 +1700,12 @@ onUnmounted(() => {
 
     <div class="relative z-10 flex flex-col md:flex-row h-[100dvh] w-full overflow-hidden">
       <!-- 左侧侧边栏 -->
-      <div class="left-sidebar hidden md:flex w-64 m-4 rounded-3xl z-10 flex-shrink-0">
+    <button v-if="menuOpen" class="nav-shade md:hidden" aria-label="关闭导航" @click="closeMenu"></button>
+    <div id="workspace-nav" class="left-sidebar hidden md:flex w-64 m-4 rounded-3xl z-10 flex-shrink-0"
+      :class="{ 'mobile-open': menuOpen }" @click="dismissNavItem">
+
         <div class="bg-[#0a0f1a]/60 backdrop-blur-2xl border border-white/5 shadow-[inset_0_0_20px_rgba(255,255,255,0.02),0_0_40px_rgba(0,0,0,0.5)] rounded-3xl h-full w-full flex flex-col overflow-y-auto custom-scrollbar">
-          <div class="logo p-4 border-b border-white/5 cursor-pointer flex items-center gap-3" @click="router.push('/')">
+          <div role="link" tabindex="0" @keydown.enter="router.push('/')" class="logo p-4 border-b border-white/5 cursor-pointer flex items-center gap-3" @click="router.push('/')">
             <div class="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center flex-shrink-0 shadow-[0_0_15px_rgba(168,85,247,0.5)] border border-purple-400/30">
               <svg class="w-5 h-5 text-white drop-shadow-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/>
@@ -1741,6 +1736,7 @@ onUnmounted(() => {
                 <div
                   v-for="(item, index) in menu.items"
                   :key="index"
+                  role="button" tabindex="0" @keydown.enter.prevent="$event.currentTarget.click()" @keydown.space.prevent="$event.currentTarget.click()"
                   class="menu-item flex items-center gap-3 py-1.5 px-2 rounded-lg hover:bg-white/10 hover:bg-gradient-to-r hover:from-purple-500/10 hover:to-transparent transition-all duration-300 cursor-pointer hover:translate-x-2 hover:text-white group"
                   :class="{ 'sidebar-item--active': item.label === activeMenu }"
                   @click="handleSidebarItemClick(item, menu)"
@@ -1798,12 +1794,6 @@ onUnmounted(() => {
               </div>
 
 
-              <div
-                class="mt-2 px-2.5 py-1.5 rounded-lg system-knowledge-tag-sidebar flex items-center gap-2"
-              >
-                <Sparkles class="w-3.5 h-3.5 text-emerald-300 flex-shrink-0" />
-                <span class="text-xs text-emerald-200 truncate flex-1 system-carousel-text" :class="{ 'carousel-fade-out': !carouselFade, 'carousel-fade-in': carouselFade }">{{ currentCarouselText }}</span>
-              </div>
 
 
             </div>
@@ -1826,6 +1816,8 @@ onUnmounted(() => {
       <div class="right-workspace m-4 ml-0 z-10 relative flex-1 flex flex-col h-[calc(100dvh-2rem)] min-w-0 overflow-x-hidden overflow-y-hidden">
         <div class="bg-white/[0.02] backdrop-blur-xl border border-white/5 rounded-3xl flex-1 shadow-xl shadow-black/50 overflow-hidden flex flex-col relative">
           <div class="top-bar p-4 border-b border-white/10 flex items-center justify-between animate-[fadeIn_0.3s_ease-out] flex-shrink-0">
+            <button ref="menuToggle" class="nav-toggle md:hidden" aria-label="工作台导航" aria-controls="workspace-nav"
+              :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">☰</button>
             <div class="search-container flex items-center gap-2">
               <div class="relative">
                 <input
@@ -1854,15 +1846,15 @@ onUnmounted(() => {
             <div class="absolute bottom-20 right-10 w-[600px] h-[600px] bg-cyan-600/10 rounded-full blur-[150px] pointer-events-none z-0"></div>
             
             <div aria-label="工作台内容" tabindex="0" class="workspace-scroll grid grid-cols-1 lg:grid-cols-12 gap-6 p-6 pb-8 overflow-y-auto overflow-x-hidden custom-scrollbar relative z-10">
-              <div class="lg:col-span-8 flex flex-col gap-5">
+              <div class="task-column lg:col-span-8 flex flex-col gap-5">
               
               <!-- 顶部信息条：Hero + 工作区标签 -->
-              <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 animate-fade-in-up animation-delay-0">
+              <div class="flex flex-col welcome gap-3 animate-fade-in-up animation-delay-0">
                 <div class="flex flex-col">
-                  <h1 class="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-200 tracking-tighter">{{ greeting }}，{{ userName || '新' }}同学</h1>
+                  <h1 class="font-bold text-gray-100">{{ greeting }}，<span :title="userName">{{ userName || '你' }}</span>同学</h1>
                   <p class="text-sm text-white/45 mt-0.5">选择一个 AI 职业任务开始</p>
                 </div>
-                <div class="flex flex-wrap gap-1.5">
+                <div class="categories flex flex-wrap gap-1.5">
                   <button
                     v-for="(workspace, index) in workspaces"
                     :key="workspace"
@@ -1871,7 +1863,7 @@ onUnmounted(() => {
                       ? 'bg-gradient-to-r from-purple-600 to-indigo-600 border-transparent text-white shadow-lg shadow-purple-500/25'
                       : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10 hover:text-white'
                     "
-                    @click="activeWorkspace = workspace"
+                    :aria-pressed="activeWorkspace === workspace" @click="activeWorkspace = workspace"
                   >
                     {{ workspace }}
                   </button>
@@ -1879,38 +1871,31 @@ onUnmounted(() => {
               </div>
 
               <!-- 核心任务控制台容器 -->
-              <div class="feature-section relative rounded-[32px] border border-white/10 bg-white/[0.025] backdrop-blur-xl p-6 min-h-[420px] overflow-hidden shadow-[0_20px_80px_rgba(0,0,0,0.25)] animate-fade-in-up animation-delay-200">
+              <div @mouseenter="handleFeatureSliderEnter" @mouseleave="handleFeatureSliderLeave" class="feature-section relative rounded-[32px] border border-white/10 bg-white/[0.025] backdrop-blur-xl p-6 overflow-hidden shadow-[0_20px_80px_rgba(0,0,0,0.25)] animate-fade-in-up animation-delay-200">
                 <!-- 容器顶部标题行 -->
-                <div class="mb-4 flex items-center justify-between">
+                <div class="mb-1 flex items-center justify-between">
                   <div>
                     <h2 class="text-lg font-semibold text-gray-200 text-left">核心功能</h2>
-                    <p class="text-xs text-gray-500 mt-0.5">选择一个 AI 职业任务开始</p>
+
                   </div>
-                  <div class="flex items-center gap-1.5">
+                  <div class="feature-controls">                  <button
+                    @click.stop="slideFeature(-1, true)"
+                      class="step" aria-label="上一张"><ChevronLeft /></button>
                     <button
                       v-for="(feature, index) in features"
                       :key="feature.id + '-dot'"
                       @click="setActiveFeature(index)"
-                      class="h-1.5 rounded-full transition-all duration-300"
-                      :class="index === realIndex ? ['w-6', feature.dotColor] : 'w-1.5 bg-white/20 hover:bg-white/40'"
+                      :aria-pressed="index === realIndex" class="dot"
+
                       :aria-label="'切换到' + feature.title"
                     ></button>
+                    <button class="step" @click.stop="slideFeature(1, true)" aria-label="下一张"><ChevronRight /></button>
                   </div>
                 </div>
 
                 <div
-                  class="feature-slider-wrapper relative w-full overflow-hidden h-[320px]"
-                  @mouseenter="handleFeatureSliderEnter"
-                  @mouseleave="handleFeatureSliderLeave"
+                  class="feature-slider-wrapper relative w-full overflow-hidden "
                 >
-                  <button
-                    @click.stop="slideFeature(-1, true)"
-                    class="pointer-events-auto absolute left-2 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/50 backdrop-blur border border-white/10 text-gray-300 hover:text-white hover:border-cyan-300/50 hover:bg-cyan-500/20 hover:shadow-[0_0_22px_rgba(34,211,238,0.28)] transition-all duration-300 flex items-center justify-center"
-                    aria-label="上一张"
-                  >
-                    <ChevronLeft class="w-5 h-5" />
-                  </button>
-
                   <div
                     class="feature-slider-track flex flex-nowrap items-center h-full"
                     :style="featureTrackStyle"
@@ -1923,10 +1908,14 @@ onUnmounted(() => {
                       :class="[index === virtualIndex ? 'scale-100 opacity-100 z-10' : 'scale-95 opacity-45 z-0', isTransitioning ? 'duration-700' : 'duration-0']"
                     >
                       <div
-                        class="feature-card h-[280px] w-full max-w-[420px] mx-auto relative overflow-hidden backdrop-blur-2xl border rounded-3xl p-5 md:p-6 cursor-pointer text-left flex flex-col items-start transition-all hover:-translate-y-1"
+                        class="feature-card  w-full max-w-[420px] mx-auto relative overflow-hidden backdrop-blur-2xl border rounded-3xl p-5 md:p-6 cursor-pointer text-left flex flex-col items-start transition-all hover:-translate-y-1"
                         :class="[index === virtualIndex
                           ? [feature.themeClass, 'bg-white/[0.07]']
                           : 'bg-[#151520]/60 border-white/5 shadow-none', isTransitioning ? 'duration-700' : 'duration-0']"
+                        role="button" :tabindex="index === virtualIndex ? 0 : -1"
+                        @keydown.enter.prevent="onCardClick(index, feature)"
+                        @keydown.space.prevent="onCardClick(index, feature)"
+                        @focus="handleFeatureSliderEnter" @blur="handleFeatureSliderLeave"
                         @click="onCardClick(index, feature)"
                       >
                         <div class="absolute inset-0 opacity-0 transition-opacity pointer-events-none"
@@ -1958,13 +1947,6 @@ onUnmounted(() => {
                     <div class="feature-spacer flex-shrink-0 w-0 sm:w-1/4 md:w-1/3 px-2 pointer-events-none" aria-hidden="true"></div>
                   </div>
 
-                  <button
-                    @click.stop="slideFeature(1, true)"
-                    class="pointer-events-auto absolute right-2 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/50 backdrop-blur border border-white/10 text-gray-300 hover:text-white hover:border-cyan-300/50 hover:bg-cyan-500/20 hover:shadow-[0_0_22px_rgba(34,211,238,0.28)] transition-all duration-300 flex items-center justify-center"
-                    aria-label="下一张"
-                  >
-                    <ChevronRight class="w-5 h-5" />
-                  </button>
                 </div>
               </div>
 
@@ -2196,7 +2178,7 @@ onUnmounted(() => {
               </div>
 
               <!-- 右侧 Bento 辅助面板 -->
-              <div class="lg:col-span-4 flex flex-col gap-4 self-start">
+              <div class="insights lg:col-span-4 flex flex-col gap-4 self-start">
                 <!-- 卡片 1：系统状态（动态读取 LLM Provider 列表） -->
                 <div class="bg-white/[0.015] backdrop-blur-xl border border-white/5 rounded-2xl p-4 shadow-[inset_0_0_20px_rgba(255,255,255,0.01)] transition-all duration-500 hover:-translate-y-1 hover:bg-white/[0.03] hover:border-purple-500/20 hover:shadow-[0_10px_30px_rgba(168,85,247,0.1)] group">
                   <div class="flex items-center justify-between mb-2">
@@ -2226,16 +2208,13 @@ onUnmounted(() => {
                         :class="llmProviderStore.currentProviderId === provider.id && provider.status === 'online'
                           ? 'text-emerald-400'
                           : provider.status === 'unconfigured'
-                            ? 'text-gray-500 italic'
+                            ? 'text-gray-500'
                             : 'text-gray-500'"
-                      >{{ provider.status === 'unconfigured' ? 'Unconfigured' : (llmProviderStore.currentProviderId === provider.id ? 'Online' : 'Standby') }}</span>
+                    >{{ provider.status === 'unconfigured' ? '未配置' : provider.status === 'online'
+                      ? (llmProviderStore.currentProviderId === provider.id ? '使用中' : '可用') : '不可用' }}</span>
                     </div>
                     <div v-if="llmProviderStore.providers.length === 0" class="flex items-center justify-between">
-                      <div class="flex items-center gap-2">
-                        <div class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_6px_rgba(16,185,129,0.8)]"></div>
-                        <span class="text-xs text-gray-300">Default LLM</span>
-                      </div>
-                      <span class="text-xs text-emerald-400">Online</span>
+                  <span class="text-sm text-gray-400">暂无模型信息</span>
                     </div>
                   </div>
                 </div>
@@ -2267,13 +2246,13 @@ onUnmounted(() => {
 
                 <!-- 卡片 3：动态多维数据栈（Widget Stack） -->
                 <div class="bg-white/[0.015] backdrop-blur-xl border border-white/5 rounded-2xl p-4 shadow-[inset_0_0_20px_rgba(255,255,255,0.01)] flex-1 transition-all duration-500 hover:bg-white/[0.03] hover:border-cyan-500/20 hover:shadow-[0_10px_30px_rgba(34,211,238,0.1)] group flex flex-col">
-                  <div class="flex items-center justify-between mb-4">
+                  <div class="report-tabs flex items-center justify-between mb-4">
                     <div class="flex bg-black/20 rounded-lg p-1 border border-white/5 backdrop-blur-sm">
                       <button @click="activeDataTab = 'resume'" :class="activeDataTab === 'resume' ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' : 'text-gray-500 hover:text-gray-300 border-transparent'" class="px-2 py-1 rounded text-xs font-medium transition-all border">简历诊断</button>
                       <button @click="activeDataTab = 'interview'" :class="activeDataTab === 'interview' ? 'bg-pink-500/20 text-pink-300 border-pink-500/30' : 'text-gray-500 hover:text-gray-300 border-transparent'" class="px-2 py-1 rounded text-xs font-medium transition-all border">面试评估</button>
                       <button @click="activeDataTab = 'career'" :class="activeDataTab === 'career' ? 'bg-blue-500/20 text-blue-300 border-blue-500/30' : 'text-gray-500 hover:text-gray-300 border-transparent'" class="px-2 py-1 rounded text-xs font-medium transition-all border">综合规划</button>
                     </div>
-                    <span class="text-xs accent-link cursor-pointer" @click="showDataSourceModal = true">数据面板设置 &gt;</span>
+                    <button class="text-xs accent-link cursor-pointer" @click="showDataSourceModal = true">数据面板设置 &gt;</button>
                   </div>
 
                   <!-- 雷达图 fetch 失败提示：保留现有数据，不重置为零（Requirements 10.2） -->
@@ -2295,30 +2274,32 @@ onUnmounted(() => {
                   <div class="relative flex-1 overflow-hidden">
                     <transition name="widget-fade" mode="out-in">
                       <div v-if="activeDataTab === 'resume'" key="resume" class="flex flex-col">
-                        <CyberRadarChart :chartData="displayedRadarData" height="220px" class="-mt-4 -mb-2" />
+                        <CyberRadarChart :showScores="completeRadar" :chartData="displayedRadarData" height="220px" class="-mt-4 -mb-2" />
+                      <p v-if="!completeRadar" class="score-note">{{ selectedScores ? "部分维度未评估" : "暂无评估数据" }}</p>
                         <div class="grid grid-cols-2 gap-x-4 gap-y-3">
                           <div v-for="(item, idx) in displayedRadarItems" :key="'resume-' + item.name">
                             <div class="flex justify-between text-xs text-gray-500 mb-1">
                               <span>{{ item.name }}</span>
-                              <span :class="idx % 2 === 0 ? 'text-purple-400' : 'text-cyan-400'">{{ item.value }}%</span>
+                              <span :class="idx % 2 === 0 ? 'text-purple-400' : 'text-cyan-400'">{{ item.value === null ? '—' : item.value + '%' }}</span>
                             </div>
                             <div class="h-1 bg-white/5 rounded-full overflow-hidden">
-                              <div class="h-full animate-boot-bar" :class="idx % 2 === 0 ? 'bg-purple-500/60' : 'bg-cyan-500/60'" :style="{ width: item.value + '%' }"></div>
+                              <div class="h-full animate-boot-bar" :class="idx % 2 === 0 ? 'bg-purple-500/60' : 'bg-cyan-500/60'" :style="{ width: (item.value ?? 0) + '%' }"></div>
                             </div>
                           </div>
                         </div>
                       </div>
 
                       <div v-else-if="activeDataTab === 'interview'" key="interview" class="flex flex-col">
-                        <CyberRadarChart :chartData="displayedRadarData" height="220px" class="-mt-4 -mb-2" />
+                        <CyberRadarChart :showScores="completeRadar" :chartData="displayedRadarData" height="220px" class="-mt-4 -mb-2" />
+                      <p v-if="!completeRadar" class="score-note">{{ selectedScores ? "部分维度未评估" : "暂无评估数据" }}</p>
                         <div class="grid grid-cols-2 gap-x-4 gap-y-3">
                           <div v-for="(item, idx) in displayedRadarItems" :key="'interview-' + item.name">
                             <div class="flex justify-between text-xs text-gray-500 mb-1">
                               <span>{{ item.name }}</span>
-                              <span class="text-pink-400">{{ item.value }}%</span>
+                              <span class="text-pink-400">{{ item.value === null ? '—' : item.value + '%' }}</span>
                             </div>
                             <div class="h-1 bg-white/5 rounded-full overflow-hidden">
-                              <div class="h-full bg-pink-500/60 animate-boot-bar" :style="{ width: item.value + '%' }"></div>
+                              <div class="h-full bg-pink-500/60 animate-boot-bar" :style="{ width: (item.value ?? 0) + '%' }"></div>
                             </div>
                           </div>
                         </div>
@@ -3227,4 +3208,113 @@ h1+p{margin-top:14px;color:#adbed7;font-size:16px}
 .right-workspace :deep(.input-wrapper textarea){min-width:0;font-size:16px}
 .workspace-scroll .feature-slide:not(.opacity-100){opacity:.78}
 @media(max-width:767px){.right-workspace :deep(.input-wrapper){padding:12px}.workspace-scroll{gap:18px}}
+/* Workspace refinements */
+.workspace-scroll { align-content:start; flex:1; min-width:0 }
+.task-column,.insights { min-width:0 }
+.welcome h1 { display:flex; align-items:baseline; font-size:clamp(22px,2.25vw,34px); line-height:1.35; white-space:nowrap }
+.welcome h1 span { min-width:0; overflow:hidden; text-overflow:ellipsis }
+.categories button { min-height:32px; font-size:13px; box-shadow:none }
+.feature-controls { display:flex; align-items:center; gap:2px }
+.feature-controls button { display:grid; place-items:center; height:36px }
+.step { width:36px; color:#ddd5fa; border:1px solid #453b60; border-radius:50% }
+.step svg { width:17px }
+.step:hover { background:#493679 }
+.dot { width:20px }
+.dot::after { content:""; width:6px; height:6px; border-radius:12px; background:#807793 }
+.dot[aria-pressed=true]::after { width:17px; background:#ccaaff; box-shadow:0 0 10px #9965fb80 }
+.feature-slider-wrapper { padding:8px 0; height:auto }
+.feature-slider-track { align-items:stretch; height:auto }
+.feature-slide { padding:0 5px }
+.feature-spacer { padding:0 }
+.feature-slide .feature-card { height:100%; min-height:184px; padding:18px; justify-content:center }
+.feature-slide .feature-card[tabindex="0"] { background:linear-gradient(135deg,#30234b,#211c32 75%)!important; border-color:#8764d2!important }
+.feature-card .w-14 { width:44px; height:44px; margin-bottom:14px; filter:none }
+.feature-card h3 { font-size:19px; margin-bottom:6px }
+.feature-card p { font-size:14px; line-height:1.6 }
+.workspace-scroll .feature-slide:not(.opacity-100) { opacity:.94 }
+.workspace-scroll .feature-card p,.insights .text-gray-500,.left-sidebar .text-gray-500 { color:#c9c3db }
+.insights>div { box-shadow:none; border-color:#393249; background:#1c192a }
+.insights h3 { font-size:15px; color:#f4efff }
+.insights .text-xs { font-size:13px; line-height:1.55 }
+.insights p.italic { font-size:12px; color:#bdb5d3; font-style:normal }
+.report-tabs { flex-wrap:wrap; gap:8px }
+.report-tabs button { white-space:nowrap; padding:5px 7px }
+.score-note { text-align:center; color:#d7c6fc; font-size:13px; margin-bottom:10px }
+.left-sidebar .menu-item { min-height:38px }
+.right-workspace :deep(.input-container) { padding:8px 16px max(8px,env(safe-area-inset-bottom)) }
+.right-workspace :deep(.input-wrapper) { padding:10px 16px; box-shadow:none!important; max-width:880px }
+.right-workspace :deep(.input-wrapper>.mb-3:has(.system-knowledge-tag,.personal-file-tag)) { margin:0 160px 6px 0; min-height:28px }
+.right-workspace :deep(.system-knowledge-tag),.right-workspace :deep(.personal-file-tag) { min-width:0; max-width:100%; box-shadow:none!important; border:0; background:transparent; padding:0 }
+.right-workspace :deep(.system-carousel-text) { color:#cfc0ee; font-size:12px }
+.right-workspace :deep(.input-wrapper .mt-2) { margin-top:2px }
+.right-workspace :deep(.input-wrapper .text-gray-500) { color:#bbb3cd }
+.right-workspace :deep(.input-wrapper textarea:focus-visible) { outline:none }
+.right-workspace :deep(.input-wrapper:focus-within) { border-color:#bc9aff }
+@media (min-width:768px) and (max-width:1023px) {
+  .left-sidebar { width:206px }
+  .workspace-scroll { grid-template-columns:minmax(0,1fr); padding:18px }
+  .task-column,.insights { grid-column:1 }
+  .insights { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .insights>div:nth-child(n+3) { grid-column:1/-1 }
+  .top-bar input { max-width:21vw }
+}
+@media (min-width:768px) and (max-width:899px) {
+  .feature-slide .feature-card { padding:12px }
+  .feature-card h3 { font-size:17px }
+}
+@media (max-width:767px) {
+  .left-sidebar.mobile-open { display:flex; position:absolute; inset:0 auto 0 0; z-index:92; max-width:85vw }
+  .nav-shade { position:absolute; inset:0; background:#080611aa; z-index:91 }
+  .nav-toggle { flex:none; width:34px; height:40px; font-size:19px }
+  .top-bar { gap:6px; padding:9px 8px }
+  .top-bar>div:last-child { gap:5px; flex:none }
+  .top-bar input { padding-right:3px; padding-left:28px; font-size:14px }
+  .search-container svg { left:7px }
+  .categories { gap:5px }
+  .categories button { flex:1; padding-inline:3px }
+  .task-column { gap:14px }
+  .feature-slide .feature-card { min-height:154px; padding:16px 19px }
+  .feature-card .w-14 { margin-bottom:10px }
+  .right-workspace :deep(.input-container) { padding-inline:8px }
+  .right-workspace :deep(.input-wrapper) { padding:9px 10px }
+  .right-workspace :deep(.input-wrapper>.mb-3:has(.system-knowledge-tag,.personal-file-tag)) { margin-right:114px }
+  .right-workspace :deep(.input-wrapper>.flex.items-end) { gap:6px }
+  .right-workspace :deep(.input-wrapper>.mt-2) { font-size:11px }
+}
+@media(max-width:360px) {
+  .top-bar input { padding-left:6px }
+  .search-container svg { display:none }
+  .report-tabs button { padding-inline:5px; font-size:12px }
+  .insights>div { padding:12px }
+}
+.welcome h1+p { margin-top:5px; font-size:15px }
+.task-column>div:has(>.career-tasks) { animation-delay:0s; animation-duration:.28s }
+.feature-controls button:focus-visible,.nav-toggle:focus-visible,.menu-item:focus-visible { outline:2px solid #cebfff }
+.feature-card[tabindex="0"]::after { content:"↗"; position:absolute; top:16px; right:16px; color:#cbb8ff; font-size:19px }
+@media (min-width:1024px) and (max-width:1199px) {
+  .left-sidebar { width:200px }
+  .workspace-scroll { grid-template-columns:minmax(0,1fr) 286px; gap:14px; padding:14px }
+  .task-column,.insights { grid-column:auto }
+  .insights>div,.feature-slide .feature-card { padding:12px }
+  .feature-card h3 { font-size:17px }
+}
+@media(max-width:767px) {
+  .nav-toggle { color:#e3dafa }
+  .right-workspace :deep(.input-wrapper>.mt-2 span) { font-size:11px }
+  .left-sidebar.mobile-open .navigation { padding-top:8px }
+}
+.right-workspace :deep(.chat-dock-collapsed) { animation:none; box-shadow:none }
+@media(min-width:1280px) {
+  .task-column { gap:14px }
+  .feature-slide .feature-card { min-height:172px }
+  .career-tasks>div>div { gap:7px; padding:13px }
+  .career-tasks h3+p { margin-top:1px; font-size:12px }
+  .career-tasks>div>div>.w-10 { width:34px; height:34px; font-size:17px }
+}
+.right-workspace :deep(.input-wrapper textarea:not(:placeholder-shown)) {
+  field-sizing:content;
+  min-height:1.625em;
+  max-height:min(5em,14dvh);
+  overflow-y:auto;
+}
 </style>

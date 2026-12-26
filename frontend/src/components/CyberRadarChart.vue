@@ -14,6 +14,7 @@ use([CanvasRenderer, RadarChart, TitleComponent, TooltipComponent, LegendCompone
 import { useUserStore } from '@/stores/userStore'
 
 const props = defineProps({
+  showScores: { type: Boolean, default: true },
   chartData: {
     type: Object,
     default: null
@@ -38,6 +39,7 @@ const radarOption = computed(() => ({
     show: false
   },
   tooltip: {
+    show: props.showScores,
     trigger: 'item',
     appendToBody: true,
     backgroundColor: 'rgba(15, 23, 42, 0.9)',
@@ -72,7 +74,7 @@ const radarOption = computed(() => ({
     type: 'radar',
     symbol: 'circle',
     symbolSize: 5,
-    data: [{
+    data: props.showScores ? [{
       value: radarData.value.values,
       name: '能力评估',
       areaStyle: {
@@ -94,7 +96,7 @@ const radarOption = computed(() => ({
         borderColor: '#a78bfa',
         borderWidth: 1
       }
-    }]
+    }] : []
   }]
 }))
 
