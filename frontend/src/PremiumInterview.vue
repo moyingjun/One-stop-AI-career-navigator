@@ -695,6 +695,9 @@ const endInterview = async () => {
     }
 
     if (resData.success && resData.data) {
+      if (!RADAR_LABELS.every(key => resData.data[key] != null && String(resData.data[key]).trim() && Number.isFinite(Number(resData.data[key])))) {
+        throw new Error('评估维度不完整')
+      }
       radarScores.value = pickRadarScores(resData.data, 10)
       mentorComment.value = resData.data.comment || '无评价。'
 
@@ -811,6 +814,15 @@ onUnmounted(() => {
     matrixIntervalId = null
   }
 })
+
+const transcriptOpen = ref(false)
+const answers = computed(() => messages.value.filter(m => m.role === 'user').length)
+const lastPrompt = computed(() => messages.value.map(m => m.role).lastIndexOf('ai'))
+const practiceModes = [
+  {id:'beginner', title:'温和鼓励', note:'适合第一次练习，先把经历讲清楚。'},
+  {id:'standard', title:'标准专业', note:'围绕岗位要求，练习说明判断依据和项目结果。'},
+  {id:'p8', title:'P8 压力面试', note:'在连续追问中练习解释取舍和应对质疑。'}
+]
 </script>
 
 <template>
@@ -848,155 +860,9 @@ onUnmounted(() => {
     <!-- 主内容：FeaturePageShell 三段骨架 -->
     <div :inert="showDifficultyModal" class="work-frame relative z-10 w-full max-w-[1280px] mx-auto px-3 md:px-6 pt-14 pb-6">
 
-      <FeaturePageShell
-        title="模拟面试"
-        subtitle="沉浸式 AI 面试官 · 表现参考 · 六维复盘"
-        :stage-badges="stageBadges"
-        :variant="themeVariant"
-        max-width="1280px"
-      >
-        <!-- ============ #control：难度选择 + 消息输入 ============ -->
-        <template #control>
-          <div class="interview-control space-y-4">
-            <!-- 难度选择（模式切换条） -->
-            <div>
-              <div class="flex items-center justify-between mb-2">
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-semibold text-gray-200">训练舱模式</span>
-                  <span class="text-[10px] text-gray-500 font-mono uppercase tracking-wider">SELECT DIFFICULTY</span>
-                </div>
-                <span class="text-[10px] text-gray-400 px-2 py-0.5 rounded-full border border-white/10 bg-white/[0.03]" data-test="stage-badge">
-                  当前：{{ interviewDifficulty === 'p8' ? 'P8 压力面试' : interviewDifficulty === 'beginner' ? '温和鼓励' : '标准专业' }}
-                </span>
-              </div>
-              <div class="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  @click="interviewDifficulty = 'beginner'"
-                  :disabled="messages.length > 0 && !isInterviewEnded"
-                  class="difficulty-btn px-3 py-2 rounded-lg text-xs font-semibold border-2 transition-all duration-200 flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                  :class="interviewDifficulty === 'beginner'
-                    ? 'difficulty-btn--selected border-emerald-400 bg-emerald-500/15 text-emerald-200 ring-2 ring-emerald-500/30 shadow-[0_0_18px_rgba(16,185,129,0.25)]'
-                    : 'border-white/10 hover:border-white/20 text-gray-400 hover:text-gray-200'"
-                  data-test="difficulty-beginner"
-                >
-                  <Sprout class="w-3.5 h-3.5" />
-                  <span>温和</span>
-                </button>
-                <button
-                  type="button"
-                  @click="interviewDifficulty = 'standard'"
-                  :disabled="messages.length > 0 && !isInterviewEnded"
-                  class="difficulty-btn px-3 py-2 rounded-lg text-xs font-semibold border-2 transition-all duration-200 flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                  :class="interviewDifficulty === 'standard'
-                    ? 'difficulty-btn--selected border-cyan-400 bg-cyan-500/15 text-cyan-200 ring-2 ring-cyan-500/30 shadow-[0_0_18px_rgba(34,211,238,0.25)]'
-                    : 'border-white/10 hover:border-white/20 text-gray-400 hover:text-gray-200'"
-                  data-test="difficulty-standard"
-                >
-                  <Briefcase class="w-3.5 h-3.5" />
-                  <span>标准</span>
-                </button>
-                <button
-                  type="button"
-                  @click="interviewDifficulty = 'p8'"
-                  :disabled="messages.length > 0 && !isInterviewEnded"
-                  class="difficulty-btn px-3 py-2 rounded-lg text-xs font-semibold border-2 transition-all duration-200 flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                  :class="interviewDifficulty === 'p8'
-                    ? 'difficulty-btn--selected border-pink-400 bg-pink-500/15 text-pink-200 ring-2 ring-pink-500/30 shadow-[0_0_18px_rgba(236,72,153,0.25)]'
-                    : 'border-white/10 hover:border-white/20 text-gray-400 hover:text-gray-200'"
-                  data-test="difficulty-p8"
-                >
-                  <Flame class="w-3.5 h-3.5" />
-                  <span>P8</span>
-                </button>
-              </div>
-            </div>
 
-            <!-- 消息输入 -->
-            <div>
-              <div class="mb-2 flex items-center justify-between gap-3">
-                <label class="block text-xs font-semibold text-gray-300">你的回答</label>
-                <VoiceModeButton
-                  :disabled="voiceInputDisabled"
-                  @result="handleVoiceResult"
-                  @error="handleVoiceError"
-                  @listening-change="handleVoiceListeningChange"
-                />
-              </div>
-              <textarea aria-label="你的回答"
-                v-model="userInput"
-                @keydown="handleEnter"
-                :placeholder="isVoiceListening ? '正在识别语音...点击「录音中」停止' : '输入你的回答...（Enter 发送，Shift+Enter 换行）'"
-                rows="3"
-                :disabled="isLoading || strikeTerminated"
-                class="interview-textarea w-full rounded-xl px-4 py-2.5 text-sm resize-none focus:outline-none backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 bg-black/60 text-gray-200 placeholder-gray-500 focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed border"
-                :class="[themeConfig.borderLight, 'focus:' + themeConfig.border, 'focus:ring-' + themeConfig.primary + '/20']"
-                data-test="message-input"
-              ></textarea>
-
-              <!-- Strike 警告 -->
-              <div v-if="strikeTerminated" class="mt-2 text-center">
-                <p class="text-red-400 font-semibold text-xs">🚫 检测到多次无效输入，面试已被强制终止！</p>
-              </div>
-              <div v-else-if="strikeCount > 0 && strikeCount < 3" class="mt-2 text-center">
-                <p class="text-amber-400 text-xs">⚠️ 警告 {{ strikeCount }}/3：检测到无效输入，再犯 {{ 3 - strikeCount }} 次将强制终止面试！</p>
-              </div>
-            </div>
-          <!-- ActionDock：Send 主操作 + End / Retry 次操作 -->
-              <ActionDock align="right">
-                <template #secondary>
-                  <button
-                    v-if="evaluateError"
-                    @click="retryEvaluate"
-                    class="px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50"
-                    data-test="retry-button"
-                  >
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-                    重新评估
-                  </button>
-
-                  <button
-                    v-else-if="!isEvaluationDone"
-                    @click="endInterview"
-                    :disabled="isLoading || messages.filter(m => m.role === 'user').length < 1"
-                    :title="messages.filter(m => m.role === 'user').length < 1 ? '至少完成一轮回答后才能结束面试并生成复盘' : '结束面试并生成复盘'"
-                    class="px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2 disabled:bg-none disabled:bg-gray-600/30 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed bg-gradient-to-r from-red-500 to-orange-500 text-white shadow-lg shadow-red-500/30 hover:shadow-xl hover:shadow-red-500/50 hover:scale-[1.02] active:scale-[0.98]"
-                    data-test="end-interview-button"
-                  >
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                    <span>结束面试</span>
-                  </button>
-
-                  <button
-                    v-if="isEvaluationDone"
-                    @click="showResultModal = true"
-                    class="px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-lg shadow-cyan-500/30 hover:shadow-xl hover:shadow-cyan-500/50"
-                    data-test="replay-button"
-                  >
-                    查看复盘报告
-                  </button>
-                </template>
-
-                <template #primary>
-                  <button
-                    @click="sendMessage"
-                    :disabled="isLoading || !userInput.trim() || strikeTerminated || isInterviewEnded"
-                    class="send-btn px-5 py-2.5 md:px-6 md:py-3 rounded-xl font-semibold text-sm shadow-lg transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] disabled:bg-none disabled:bg-gray-600/30 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center gap-2 overflow-hidden relative text-white"
-                    :class="['bg-gradient-to-r', themeConfig.gradient, themeConfig.shadow, 'hover:shadow-xl']"
-                    data-test="send-button"
-                  >
-                    <span class="send-btn-shimmer"></span>
-                    <Loader2 v-if="isLoading" class="w-4 h-4 animate-spin relative z-10" />
-                    <Send v-else class="w-4 h-4 relative z-10" />
-                    <span class="relative z-10">{{ isLoading ? '生成追问中...' : '发送' }}</span>
-                  </button>
-                </template>
-              </ActionDock>
-            </div>
-        </template>
-
-        <!-- ============ #result：对话流 + 压力分 MetricCard ============ -->
-        <template #result>
+<div class="room">
+<div class="session-title"><h1>{{ targetRole || '模拟面试' }}</h1><span aria-live="polite">已作答 {{ answers }} 次</span></div>
           <div class="interview-result relative">
             <!-- 专注模式脉冲光晕 -->
             <div v-if="isAiSpeaking" class="absolute inset-0 pointer-events-none z-0">
@@ -1033,7 +899,8 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- 压力分 MetricCard（仪表盘 + 三卡同高） -->
+
+<details class="signals"><summary>训练状态与压力指标</summary>
               <div class="metrics-rail" data-test="pressure-score-card">
                 <div class="metrics-rail__head">
                   <div class="flex items-center gap-2">
@@ -1065,9 +932,10 @@ onUnmounted(() => {
                     :tone="strikeTerminated ? 'pink' : (strikeCount > 0 ? 'pink' : 'emerald')"
                   />
                 </div>
-              </div>
 
-              <!-- 对话气泡流（独立滚动容器：bounded height + overscroll-contain，避免冒泡到外层） -->
+</div></details>
+<div class="turn"><strong>{{ isInterviewEnded ? '面试记录' : isLoading ? '面试官正在准备' : '当前提问' }}</strong>
+<button v-if="answers && !isInterviewEnded" @click="transcriptOpen=!transcriptOpen" :aria-expanded="transcriptOpen">{{transcriptOpen?'只看当前提问':'查看完整对话'}}</button></div>
               <div ref="messagesContainer" class="messages-stream rounded-xl border bg-black/30 backdrop-blur-xl p-3 md:p-4" :class="themeConfig.borderLight">
                 <!-- 训练舱待命空态：仅在还没消息时短暂出现，提升"训练舱"叙事 -->
                 <div v-if="messages.length === 0 && !isLoading" class="py-8 text-center">
@@ -1080,6 +948,8 @@ onUnmounted(() => {
 
                 <div
                   v-for="(msg, index) in messages"
+
+v-show="transcriptOpen || isInterviewEnded || index >= lastPrompt"
                   :key="index"
                   class="msg-row flex items-start gap-2.5 message-enter"
                   :class="msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'"
@@ -1161,8 +1031,145 @@ onUnmounted(() => {
 
             </div>
           </div>
-        </template>
-      </FeaturePageShell>
+
+<div class="response">
+            <!-- 消息输入 -->
+            <div>
+              <div class="mb-2 flex items-center justify-between gap-3">
+                <label class="block text-xs font-semibold text-gray-300">你的回答</label>
+                <VoiceModeButton
+                  :disabled="voiceInputDisabled"
+                  @result="handleVoiceResult"
+                  @error="handleVoiceError"
+                  @listening-change="handleVoiceListeningChange"
+                />
+              </div>
+              <textarea aria-label="你的回答"
+                v-model="userInput"
+                @keydown="handleEnter"
+                :placeholder="isVoiceListening ? '正在识别语音...点击「录音中」停止' : '输入你的回答...（Enter 发送，Shift+Enter 换行）'"
+                rows="3"
+                :disabled="isLoading || strikeTerminated"
+                class="interview-textarea w-full rounded-xl px-4 py-2.5 text-sm resize-none focus:outline-none backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 bg-black/60 text-gray-200 placeholder-gray-500 focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed border"
+                :class="[themeConfig.borderLight, 'focus:' + themeConfig.border, 'focus:ring-' + themeConfig.primary + '/20']"
+                data-test="message-input"
+              ></textarea>
+
+              <!-- Strike 警告 -->
+              <div v-if="strikeTerminated" class="mt-2 text-center">
+                <p class="text-red-400 font-semibold text-xs">🚫 检测到多次无效输入，面试已被强制终止！</p>
+              </div>
+              <div v-else-if="strikeCount > 0 && strikeCount < 3" class="mt-2 text-center">
+                <p class="text-amber-400 text-xs">⚠️ 警告 {{ strikeCount }}/3：检测到无效输入，再犯 {{ 3 - strikeCount }} 次将强制终止面试！</p>
+              </div>
+            </div>
+          <!-- ActionDock：Send 主操作 + End / Retry 次操作 -->
+              <ActionDock align="right">
+                <template #secondary>
+                  <button
+                    v-if="evaluateError"
+                    @click="retryEvaluate"
+                    class="px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50"
+                    data-test="retry-button"
+                  >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                    重新评估
+                  </button>
+
+                  <button
+                    v-else-if="!isEvaluationDone"
+                    @click="endInterview"
+                    :disabled="isLoading || messages.filter(m => m.role === 'user').length < 1"
+                    :title="messages.filter(m => m.role === 'user').length < 1 ? '至少完成一轮回答后才能结束面试并生成复盘' : '结束面试并生成复盘'"
+                    class="px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2 disabled:bg-none disabled:bg-gray-600/30 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed bg-gradient-to-r from-red-500 to-orange-500 text-white shadow-lg shadow-red-500/30 hover:shadow-xl hover:shadow-red-500/50 hover:scale-[1.02] active:scale-[0.98]"
+                    data-test="end-interview-button"
+                  >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    <span>结束面试</span>
+                  </button>
+
+                  <button
+                    v-if="isEvaluationDone"
+                    @click="showResultModal = true"
+                    class="px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-lg shadow-cyan-500/30 hover:shadow-xl hover:shadow-cyan-500/50"
+                    data-test="replay-button"
+                  >
+                    查看复盘报告
+                  </button>
+                </template>
+
+                <template #primary>
+                  <button
+                    @click="sendMessage"
+                    :disabled="isLoading || !userInput.trim() || strikeTerminated || isInterviewEnded"
+                    class="send-btn px-5 py-2.5 md:px-6 md:py-3 rounded-xl font-semibold text-sm shadow-lg transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] disabled:bg-none disabled:bg-gray-600/30 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center gap-2 overflow-hidden relative text-white"
+                    :class="['bg-gradient-to-r', themeConfig.gradient, themeConfig.shadow, 'hover:shadow-xl']"
+                    data-test="send-button"
+                  >
+                    <span class="send-btn-shimmer"></span>
+                    <Loader2 v-if="isLoading" class="w-4 h-4 animate-spin relative z-10" />
+                    <Send v-else class="w-4 h-4 relative z-10" />
+                    <span class="relative z-10">{{ isLoading ? '生成追问中...' : '发送' }}</span>
+                  </button>
+                </template>
+              </ActionDock>
+
+</div>
+<details class="change-mode"><summary>调整训练难度</summary>
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-gray-200">训练舱模式</span>
+                  <span class="text-[10px] text-gray-500 font-mono uppercase tracking-wider">SELECT DIFFICULTY</span>
+                </div>
+                <span class="text-[10px] text-gray-400 px-2 py-0.5 rounded-full border border-white/10 bg-white/[0.03]" data-test="stage-badge">
+                  当前：{{ interviewDifficulty === 'p8' ? 'P8 压力面试' : interviewDifficulty === 'beginner' ? '温和鼓励' : '标准专业' }}
+                </span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  @click="interviewDifficulty = 'beginner'"
+                  :disabled="messages.length > 0 && !isInterviewEnded"
+                  class="difficulty-btn px-3 py-2 rounded-lg text-xs font-semibold border-2 transition-all duration-200 flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                  :class="interviewDifficulty === 'beginner'
+                    ? 'difficulty-btn--selected border-emerald-400 bg-emerald-500/15 text-emerald-200 ring-2 ring-emerald-500/30 shadow-[0_0_18px_rgba(16,185,129,0.25)]'
+                    : 'border-white/10 hover:border-white/20 text-gray-400 hover:text-gray-200'"
+                  data-test="difficulty-beginner"
+                >
+                  <Sprout class="w-3.5 h-3.5" />
+                  <span>温和</span>
+                </button>
+                <button
+                  type="button"
+                  @click="interviewDifficulty = 'standard'"
+                  :disabled="messages.length > 0 && !isInterviewEnded"
+                  class="difficulty-btn px-3 py-2 rounded-lg text-xs font-semibold border-2 transition-all duration-200 flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                  :class="interviewDifficulty === 'standard'
+                    ? 'difficulty-btn--selected border-cyan-400 bg-cyan-500/15 text-cyan-200 ring-2 ring-cyan-500/30 shadow-[0_0_18px_rgba(34,211,238,0.25)]'
+                    : 'border-white/10 hover:border-white/20 text-gray-400 hover:text-gray-200'"
+                  data-test="difficulty-standard"
+                >
+                  <Briefcase class="w-3.5 h-3.5" />
+                  <span>标准</span>
+                </button>
+                <button
+                  type="button"
+                  @click="interviewDifficulty = 'p8'"
+                  :disabled="messages.length > 0 && !isInterviewEnded"
+                  class="difficulty-btn px-3 py-2 rounded-lg text-xs font-semibold border-2 transition-all duration-200 flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                  :class="interviewDifficulty === 'p8'
+                    ? 'difficulty-btn--selected border-pink-400 bg-pink-500/15 text-pink-200 ring-2 ring-pink-500/30 shadow-[0_0_18px_rgba(236,72,153,0.25)]'
+                    : 'border-white/10 hover:border-white/20 text-gray-400 hover:text-gray-200'"
+                  data-test="difficulty-p8"
+                >
+                  <Flame class="w-3.5 h-3.5" />
+                  <span>P8</span>
+                </button>
+              </div>
+            </div>
+
+</details></div>
         <div class="education-note"><SidebarEducationPlaceholder /></div>
     </div>
     <!-- 难度选择 Modal -->
@@ -1175,84 +1182,33 @@ onUnmounted(() => {
               <button @click="router.push('/dashboard')"><ArrowLeft :size="17" />返回工作台</button>
               <GlobalProviderSwitcher :compact="true" placement="bottom-right" />
             </div>
-            <div class="prep-grid">
-              <section class="prep-brief">
-                <p class="prep-kicker">面试准备</p>
-                <h1 id="practice-title">模拟面试</h1>
-                <p>围绕目标岗位练习回答，在追问中梳理你的项目经验。</p>
+
+<div class="briefing">
+<div class="intro"><div><p class="prep-kicker">面试准备</p>
+<h1 id="practice-title">{{targetRole || '模拟面试'}}</h1>
+<p>选择训练强度，逐题作答。结束后查看六维评估与改进建议。</p></div>
                 <svg class="voice-print" viewBox="0 0 400 168" aria-hidden="true">
                   <g v-for="i in 28" :key="i" :opacity=".26 + i / 45">
                     <path :d="'M0 84 C 90 ' + (84-i*3) + ' 103 ' + (30+i*8) + ' 198 84 S 290 ' + (174-i*8) + ' 400 84'"
                       :stroke="i < 14 ? '#86b3ff' : '#c099ff'" stroke-width=".9" fill="none" />
                   </g>
                 </svg>
+
+</div>
+<div class="context">
                 <dl>
                   <div><dt>目标岗位</dt><dd>{{ targetRole || '未指定' }}</dd></div>
                   <div><dt>简历</dt><dd>{{ resumeText.trim() ? '已载入' : '未载入' }}</dd></div>
                   <div><dt>岗位描述</dt><dd>{{ interviewJd.trim() ? '已载入' : '未载入' }}</dd></div>
                 </dl>
-              </section>
-              <section class="prep-options">
-                <h2>选择面试难度</h2>
-                <p>难度会影响提问方式和追问深度。</p>
 
-            <div class="space-y-3">
-              <button
-                @click="interviewDifficulty = 'beginner'"
-                  :aria-pressed="interviewDifficulty === 'beginner'"
-                class="w-full p-4 rounded-xl border-2 transition-all duration-300 flex items-start gap-3 text-left"
-                :class="interviewDifficulty === 'beginner' ? 'border-green-500 bg-green-500/10 shadow-lg shadow-green-500/10' : 'border-white/10 hover:border-white/20 hover:bg-white/[0.02]'"
-              >
-                <div class="w-10 h-10 rounded-full bg-green-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Sprout :size="20" />
-                </div>
-                <div>
-                  <h3 class="text-base font-semibold text-white mb-1">温和鼓励</h3>
-                  <p class="text-xs text-gray-400 leading-relaxed">从基础问题开始，回答遇到困难时会获得提示。</p>
-                </div>
-              </button>
-
-              <button
-                @click="interviewDifficulty = 'standard'"
-                  :aria-pressed="interviewDifficulty === 'standard'"
-                class="w-full p-4 rounded-xl border-2 transition-all duration-300 flex items-start gap-3 text-left"
-                :class="interviewDifficulty === 'standard' ? 'border-blue-500 bg-blue-500/10 shadow-lg shadow-blue-500/10' : 'border-white/10 hover:border-white/20 hover:bg-white/[0.02]'"
-              >
-                <div class="w-10 h-10 rounded-full bg-blue-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Briefcase :size="20" />
-                </div>
-                <div>
-                  <h3 class="text-base font-semibold text-white mb-1">标准专业</h3>
-                  <p class="text-xs text-gray-400 leading-relaxed">聚焦实际项目，追问你的思路、取舍和结果。</p>
-                </div>
-              </button>
-
-              <button
-                @click="interviewDifficulty = 'p8'"
-                  :aria-pressed="interviewDifficulty === 'p8'"
-                class="w-full p-4 rounded-xl border-2 transition-all duration-300 flex items-start gap-3 text-left"
-                :class="interviewDifficulty === 'p8' ? 'border-purple-500 bg-purple-500/10 shadow-lg shadow-purple-500/10' : 'border-white/10 hover:border-white/20 hover:bg-white/[0.02]'"
-              >
-                <div class="w-10 h-10 rounded-full bg-purple-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Flame :size="20" />
-                </div>
-                <div>
-                  <h3 class="text-base font-semibold text-white mb-1">P8 压力面试</h3>
-                  <p class="text-xs text-gray-400 leading-relaxed">连续追问复杂场景，检验技术深度与临场判断。</p>
-                </div>
-              </button>
-            </div>
-
-            <div class="mt-6">
-              <button
-                @click="startInterviewWithDifficulty"
-                class="w-full py-3.5 rounded-xl text-base font-semibold text-white shadow-lg hover:scale-[1.02] transition-all duration-300"
-                :class="['bg-gradient-to-r', themeConfig.gradient, themeConfig.shadow, 'hover:shadow-xl']"
-              >
-                开始面试
-              </button>
-            </div>
-              </section>
+</div>
+<section class="choose"><h2>选择面试方式</h2>
+<div class="modes"><button v-for="(mode,i) in practiceModes" :key="mode.id" :aria-pressed="interviewDifficulty===mode.id" @click="interviewDifficulty=mode.id">
+<small>0{{i+1}}　{{interviewDifficulty===mode.id?'已选择':''}}</small>
+<strong>{{mode.title}}</strong><span>{{mode.note}}</span></button></div>
+<button class="begin" @click="startInterviewWithDifficulty">开始面试 →</button>
+</section>
             </div>
           </div>
         </div>
@@ -1279,15 +1235,57 @@ onUnmounted(() => {
     <!-- 评估结果 / 复盘 Modal（基于 BaseModal 扩展，复用既有 CyberRadarChart） -->
     <BaseModal
       :model-value="showResultModal"
-      max-width="max-w-lg"
+      max-width="max-w-2xl"
       @update:model-value="(v) => { if (!v) closeResultModal() }"
       @close="closeResultModal"
     >
-      <div class="result-modal p-6 md:p-8 relative overflow-hidden" :class="themeConfig.shadow">
+      <div class="result-modal p-4 md:p-8 relative text-white" tabindex="0" style="max-height:calc(100dvh - 48px);overflow:auto;overscroll-behavior:contain" :class="themeConfig.shadow">
         <!-- 标题 -->
-        <div class="text-center mb-6">
-          <h2 class="text-2xl font-bold mb-2" :class="themeConfig.text">能力评估报告</h2>
-          <p class="text-gray-500 text-sm">AI 面试官已生成您的专属评估</p>
+<div class="mb-5"><h2 class="text-2xl font-bold">面试复盘</h2>
+<p class="text-sm text-gray-300">{{targetRole || '模拟面试'}} · {{answers}} 次作答</p></div>
+        <!-- 导师结语 -->
+        <div class="rounded-xl p-4 mb-6" :class="[themeConfig.bg.replace('/20', '/10'), themeConfig.borderLight]">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-lg">👑</span>
+              <span class="text-sm font-semibold" :class="themeConfig.text">导师结语</span>
+            </div>
+            <!-- 朗读按钮（Beta）：仅在评估结果有 mentorComment 时显示，评估流程中禁用 -->
+            <TTSButton
+              v-if="(mentorComment || '').trim()"
+              variant="inline"
+              :text="mentorComment"
+              :cache-key="`interview:${currentSessionId}:evaluation`"
+              :disabled="isEvaluating"
+            />
+          </div>
+          <p class="text-sm text-gray-300 leading-relaxed">{{ mentorComment }}</p>
+        </div>
+
+        <!-- Phase 1：下一轮改进动作（缺失时整块隐藏,旧记录不报错） -->
+        <div
+          v-if="hasImprovementSuggestions"
+          class="rounded-xl border backdrop-blur-xl p-4 mb-6"
+          :class="[themeConfig.borderLight, 'bg-white/[0.02]']"
+          data-test="evaluation-improvement-suggestions"
+        >
+          <div class="flex items-center gap-2 mb-3">
+            <span class="text-base">🎯</span>
+            <span class="text-sm font-semibold" :class="themeConfig.text">下一轮改进动作</span>
+          </div>
+          <ol class="space-y-2 text-sm leading-relaxed">
+            <li
+              v-for="(suggestion, idx) in improvementSuggestions"
+              :key="`sug-${idx}`"
+              class="flex items-start gap-2"
+            >
+              <span
+                class="inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold flex-shrink-0 mt-0.5"
+                :class="[themeConfig.bg.replace('/20', '/15'), themeConfig.text]"
+              >{{ idx + 1 }}</span>
+              <span class="text-gray-300/90">{{ suggestion }}</span>
+            </li>
+          </ol>
         </div>
 
         <!-- 雷达图：复用既有 CyberRadarChart.vue，不修改该文件 -->
@@ -1300,10 +1298,10 @@ onUnmounted(() => {
         </div>
 
         <!-- 分数展示 -->
-        <div class="grid grid-cols-6 gap-1 mb-6">
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6">
           <div v-for="(label, i) in ['专业技能', '逻辑分析', '沟通表达', '问题解决', '综合潜力', '抗压韧性']" :key="i" class="text-center">
             <div class="text-base font-bold" :class="themeConfig.text">{{ radarScores[RADAR_LABELS[i]] }}</div>
-            <div class="text-[9px] text-gray-500">{{ label }}</div>
+            <div class="text-xs text-gray-300">{{ label }}</div>
           </div>
         </div>
 
@@ -1332,51 +1330,6 @@ onUnmounted(() => {
               <span class="text-gray-300/85 flex-1">— {{ dimensionExplanations[RADAR_LABELS[i]] }}</span>
             </li>
           </ul>
-        </div>
-
-        <!-- Phase 1：下一轮改进动作（缺失时整块隐藏,旧记录不报错） -->
-        <div
-          v-if="hasImprovementSuggestions"
-          class="rounded-xl border backdrop-blur-xl p-4 mb-6"
-          :class="[themeConfig.borderLight, 'bg-white/[0.02]']"
-          data-test="evaluation-improvement-suggestions"
-        >
-          <div class="flex items-center gap-2 mb-3">
-            <span class="text-base">🎯</span>
-            <span class="text-sm font-semibold" :class="themeConfig.text">下一轮改进动作</span>
-          </div>
-          <ol class="space-y-2 text-xs leading-relaxed">
-            <li
-              v-for="(suggestion, idx) in improvementSuggestions"
-              :key="`sug-${idx}`"
-              class="flex items-start gap-2"
-            >
-              <span
-                class="inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold flex-shrink-0 mt-0.5"
-                :class="[themeConfig.bg.replace('/20', '/15'), themeConfig.text]"
-              >{{ idx + 1 }}</span>
-              <span class="text-gray-300/90">{{ suggestion }}</span>
-            </li>
-          </ol>
-        </div>
-
-        <!-- 导师结语 -->
-        <div class="rounded-xl p-4 mb-6" :class="[themeConfig.bg.replace('/20', '/10'), themeConfig.borderLight]">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <div class="flex items-center gap-2">
-              <span class="text-lg">👑</span>
-              <span class="text-sm font-semibold" :class="themeConfig.text">导师结语</span>
-            </div>
-            <!-- 朗读按钮（Beta）：仅在评估结果有 mentorComment 时显示，评估流程中禁用 -->
-            <TTSButton
-              v-if="(mentorComment || '').trim()"
-              variant="inline"
-              :text="mentorComment"
-              :cache-key="`interview:${currentSessionId}:evaluation`"
-              :disabled="isEvaluating"
-            />
-          </div>
-          <p class="text-sm text-gray-300 leading-relaxed">{{ mentorComment }}</p>
         </div>
 
         <!-- 操作按钮 -->
@@ -1680,3 +1633,34 @@ onUnmounted(() => {
 </style>
 
 <style src="./workflow.css"></style>
+<style scoped>
+.briefing,.room{width:min(980px,100%);margin:auto;color:#f5f3ff;overflow-wrap:anywhere}
+.briefing{padding:6vh 0 30px}
+.intro,.context dl,.session-title,.turn{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.intro svg{width:35%;max-height:150px;margin:0}
+.intro h1,.session-title h1{font-weight:650;margin:6px 0}
+.intro p,.modes span,.context dt{color:#c5c4d6;line-height:1.7}
+.context dl{margin:24px 0;border-block:1px solid #393747;padding:20px 0}
+.context dl div{flex:1}.context dt,.modes small{font-size:14px}.context dd{margin-top:5px}
+.choose h2,.session-title h1{font-size:22px}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 28px}
+.modes button,.response,.change-mode,.signals{border:1px solid #413d55;border-radius:16px;background:#1d1b2a;padding:22px;text-align:left}
+.modes strong{display:block;margin:12px 0 6px;font-size:20px}
+.modes button[aria-pressed=true]{border-color:#b59aff;background:#33274d}
+.modes small,.turn button,.session-title span,summary{color:#c9b6ff}
+.begin{display:block;margin-left:auto;padding:13px 36px;border-radius:12px;background:#7546df;color:white;font-weight:600}
+.room{max-width:930px}.session-title,.turn{margin:12px 0}
+.signals,.change-mode{padding:10px 16px;font-size:14px}
+summary{cursor:pointer}details[open] summary{margin-bottom:14px}
+.room .messages-stream{height:auto;min-height:0;max-height:40dvh;overflow:auto;background:#201d32;border:1px solid #46405e}
+.room .msg-bubble{max-width:94%;background:transparent;border:0;box-shadow:none}
+.room .msg-bubble :deep(p){font-size:17px;line-height:1.8}
+.response,.change-mode{margin-top:12px}.response textarea{min-height:100px;font-size:16px}
+@media(max-width:700px){
+.briefing{padding-top:22px}.intro svg{display:none}.context dl{margin:15px 0;padding:10px 0;font-size:14px}
+.modes{grid-template-columns:1fr;gap:9px;margin:12px 0}.modes button,.response{padding:14px}
+.modes small{float:right}.modes strong{margin:0;font-size:17px}.modes span{font-size:14px}
+.begin{width:100%}.session-title span{white-space:nowrap;font-size:13px}
+.room .messages-stream{padding:10px}.room .msg-bubble{padding:5px;max-width:85%}
+}
+</style>
