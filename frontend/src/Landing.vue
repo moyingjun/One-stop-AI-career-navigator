@@ -604,7 +604,7 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 0 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[0] = el" aria-label="简历诊断匿名示例" src="/career-demo-1.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 0" loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[0] = el" aria-label="AI 大脑概念动画" src="/video1.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 0" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层1：神经核心 -->
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 1 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[1] = el" aria-label="模拟面试匿名示例" src="/career-demo-2.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 1" loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[1] = el" aria-label="神经核心概念动画" src="/video2.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 1" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层2：数据光缆 -->
@@ -620,7 +620,7 @@ onBeforeUnmount(() => {
                     class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
                     :class="currentSlide === 2 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
                   >
-                    <video :ref="el => videoRefs[2] = el" aria-label="职业规划匿名示例" src="/career-demo-3.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 2" loop muted playsinline class="w-full h-full object-cover"></video>
+                    <video :ref="el => videoRefs[2] = el" aria-label="数据光流概念动画" src="/video3.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 2" loop muted playsinline class="w-full h-full object-cover"></video>
                   </div>
 
                   <!-- 图层3：现有内容（求职练习导览区 + 毛玻璃卡片） -->

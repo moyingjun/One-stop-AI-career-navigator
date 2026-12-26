@@ -78,8 +78,8 @@ onUnmounted(stop)
 <footer><span class="brand"><Compass/> AI 职业导航</span><span>© 2026 Moyingjun · 广东水利电力职业技术学院</span></footer>
 <dialog ref="demo" @close="stop" aria-label="产品演示">
   <header>产品演示<button aria-label="关闭" @click="demo.close()"><X/></button></header>
-  <video v-if="slide>=0 && slide<3" :key="slide" :src="'/career-demo-'+(slide+1)+'.mp4'" controls :autoplay="!reduced.matches" muted playsinline @pause="pause"/>
-  <p v-else>选择下方编号，回看三段匿名功能演示</p>
+  <video v-if="slide>=0 && slide<3" :key="slide" :src="'/video'+(slide+1)+'.mp4'" controls :autoplay="!reduced.matches" muted playsinline @pause="pause"/>
+  <p v-else>选择下方编号，回看三段科幻概念动画</p>
   <nav><button v-for="i in 4" :key="i" :class="{primary:slide===i-1}" @click="select(i-1)">{{i}}</button></nav>
 </dialog>
 </div>
