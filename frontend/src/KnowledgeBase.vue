@@ -255,16 +255,15 @@ const createDocument = (type = 'resume') => {
   setActive(doc.id)
   // 立即落盘（新建动作必须立刻保存，避免刷新丢失）
   persistAll()
-  saveStatus.value = 'saved'
-  showToast('已新建文档', { type: 'success' })
 }
 
 const setActive = (id) => {
+  libraryOpen.value = false
+  if (previewing.value) switchView(false)
   if (autosaveTimer) {
     clearTimeout(autosaveTimer)
     autosaveTimer = null
     persistAll()
-    saveStatus.value = 'saved'
   }
   activeId.value = id
   writeActiveId(id)
@@ -335,7 +334,29 @@ const docToDelete = computed(() =>
 // ─────────────────────────────────────────────
 
 const persistAll = () => {
-  writeDrafts(documents.value)
+  saveStatus.value = writeDrafts(documents.value) ? 'saved' : 'failed'
+}
+const libraryOpen = ref(false)
+const previewing = ref(false)
+const outline = computed(() => {
+  if (!activeDoc.value?.contentHtml) return []
+  const sections = []
+  editor.value?.state.doc.descendants((node, pos) => {
+    if (node.type.name === 'heading' && node.textContent.trim()) sections.push({ label:node.textContent, pos:pos+1 })
+  })
+  return sections
+})
+const goToHeading = pos => editor.value?.chain().focus().setTextSelection(pos).scrollIntoView().run()
+const switchView = async (next) => {
+  previewing.value = next
+  editor.value?.setEditable(!next, false)
+  await nextTick()
+  if (!next) editor.value?.commands.focus()
+}
+const saveNow = () => {
+  clearTimeout(autosaveTimer)
+  autosaveTimer = null
+  persistAll()
 }
 
 const scheduleAutosave = () => {
@@ -343,7 +364,6 @@ const scheduleAutosave = () => {
   if (autosaveTimer) clearTimeout(autosaveTimer)
   autosaveTimer = setTimeout(() => {
     persistAll()
-    saveStatus.value = 'saved'
     autosaveTimer = null
   }, AUTOSAVE_DEBOUNCE_MS)
 }
@@ -1040,7 +1060,7 @@ watch(filterType, () => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] bg-[#020205] text-gray-200 relative overflow-hidden">
+  <div class="work-page docs-page min-h-[100dvh] bg-[#020205] text-gray-200 relative overflow-hidden">
     <!-- 背景 blur 层 -->
     <div class="absolute inset-0 pointer-events-none">
       <div class="absolute top-[-10%] left-[-5%] w-[50vw] h-[50vh] rounded-full bg-purple-600/15 blur-[120px]"></div>
@@ -1054,7 +1074,7 @@ watch(filterType, () => {
           <button
             @click="router.push('/dashboard')"
             class="p-2 rounded-lg border border-white/10 hover:bg-white/5 hover:border-cyan-400/30 transition-all duration-300 group"
-            data-test="docs-workbench-back"
+            aria-label="返回工作台" data-test="docs-workbench-back"
           >
             <ArrowLeft class="w-5 h-5 text-gray-400 group-hover:text-cyan-300 transition-colors" />
           </button>
@@ -1062,12 +1082,13 @@ watch(filterType, () => {
             <h1 class="text-lg md:text-xl font-bold text-white" data-test="docs-workbench-title">
               文档工作台
             </h1>
-            <p class="text-xs text-gray-500">简历草稿 · 求职笔记 · 升学资料 · 本地草稿箱 · 自动保存</p>
+            <p class="text-xs text-gray-500">本地草稿箱 · 编辑时自动保存到此浏览器</p>
           </div>
 
           <!-- 自动保存状态 -->
-          <div class="flex items-center gap-2 text-xs">
-            <span v-if="saveStatus === 'saved'" class="flex items-center gap-1.5 text-emerald-300/90">
+          <div v-if="activeDoc" role="status" class="flex items-center gap-2 text-xs">
+            <button v-if="saveStatus === 'failed'" type="button" class="text-amber-200" @click="saveNow">保存失败 · 重试</button>
+            <span v-else-if="saveStatus === 'saved'" class="flex items-center gap-1.5 text-emerald-300/90">
               <CheckCircle2 class="w-3.5 h-3.5" />
               已保存
             </span>
@@ -1085,9 +1106,12 @@ watch(filterType, () => {
 
       <!-- 主体 -->
       <main class="flex-1 px-3 pb-6 md:px-6">
-        <div class="max-w-[1400px] mx-auto grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div :class="{ proofing: previewing && activeDoc }" class="docs-layout max-w-[1400px] mx-auto grid grid-cols-1 md:grid-cols-12 gap-4">
           <!-- ─────────────── 左侧：列表 + 筛选 + 新建 ─────────────── -->
-          <aside class="md:col-span-3">
+          <aside class="md:col-span-3" :class="{compact:activeDoc && !libraryOpen}">
+            <button v-if="activeDoc" class="collection-switch" :aria-expanded="libraryOpen" @click="libraryOpen=!libraryOpen">
+              <span>我的文档 · {{documents.length}}</span><span>{{libraryOpen?'收起 ↑':'切换或新建 ↓'}}</span>
+            </button>
             <div class="dw-panel p-3 flex flex-col gap-3">
               <!-- 新建按钮 -->
               <button
@@ -1102,7 +1126,7 @@ watch(filterType, () => {
 
               <!-- 类型筛选 -->
               <div>
-                <p class="text-[11px] font-mono uppercase tracking-wider text-gray-500 mb-1.5">FILTER</p>
+                <p class="library-label">我的文档 <span>{{ documents.length }}</span></p>
                 <div class="flex flex-wrap gap-1.5">
                   <button
                     type="button"
@@ -1129,12 +1153,12 @@ watch(filterType, () => {
               </div>
 
               <!-- 列表 -->
-              <div class="flex-1 min-h-[200px] max-h-[58vh] overflow-y-auto pr-1 -mr-1">
+              <div class="doc-scroll flex-1 min-h-[200px] max-h-[58vh] overflow-y-auto pr-1 -mr-1">
                 <p
                   v-if="filteredDocuments.length === 0"
                   class="text-xs text-gray-500 text-center py-6"
                 >
-                  暂无文档，点击上方「新建文档」开始。
+                  {{ documents.length ? '这个分类还没有文档。' : '新建的文档会出现在这里。' }}
                 </p>
 
                 <ul v-else class="space-y-1.5">
@@ -1143,7 +1167,7 @@ watch(filterType, () => {
                     :key="d.id"
                     class="dw-list-item group"
                     :class="d.id === activeId ? 'dw-list-item--active' : ''"
-                    @click="setActive(d.id)"
+                    tabindex="0" @keydown.enter.self="setActive(d.id)" @click="setActive(d.id)"
                     :data-test="'docs-list-item-' + d.id"
                   >
                     <div class="flex items-start gap-2.5">
@@ -1189,38 +1213,45 @@ watch(filterType, () => {
               <!-- 空态 -->
               <div
                 v-if="!activeDoc"
-                class="flex-1 flex flex-col items-center justify-center text-center px-6 py-12"
+                class="doc-start flex-1 flex flex-col items-center justify-center text-center px-6 py-12"
               >
                 <div class="w-14 h-14 rounded-2xl border border-cyan-400/30 bg-cyan-500/10 flex items-center justify-center mb-4">
                   <FileEdit class="w-7 h-7 text-cyan-300" />
                 </div>
-                <h3 class="text-lg font-semibold text-white mb-2">开始创建你的第一份文档</h3>
+                  <h3>选择要写的文档</h3>
                 <p class="text-sm text-gray-400 mb-5 max-w-sm leading-relaxed">
-                  可以用于简历草稿、求职笔记或升学资料整理。
+                    选择类型，打开空白草稿。
                   <br />
-                  内容会自动保存在你本地浏览器，不会上传服务器。
+                    草稿保存在当前浏览器，换设备前请先导出。
                 </p>
-                <button
-                  type="button"
-                  @click="createDocument('resume')"
-                  class="dw-cta-accent inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white transition-all"
-                >
-                  <Plus class="w-4 h-4" />
-                  新建简历草稿
-                </button>
+                  <div class="doc-choices">
+                    <button v-for="kind in DOC_TYPES" :key="kind.value" type="button"
+                      @click="filterType = kind.value; createDocument(kind.value)">
+                      <component :is="kind.icon" :size="22" />
+                      <span>{{ kind.label }}</span>
+                      <Plus :size="16" />
+                    </button>
+                  </div>
               </div>
 
               <!-- 编辑器主体 -->
               <template v-else>
-                <div class="dw-paper">
+                <div class="dw-paper" @keydown.ctrl.s.prevent="saveNow" @keydown.meta.s.prevent="saveNow">
+                  <nav class="paper-nav" aria-label="文档视图">
+                    <button :aria-pressed="!previewing" @click="switchView(false)">编辑</button>
+                    <button :aria-pressed="previewing" @click="switchView(true)">预览</button>
+                    <span>{{wordCount}} 字</span>
+                    <button @click="saveNow">立即保存</button>
+                  </nav>
+                  <h2 v-if="previewing" class="proof-title">{{activeDoc.title}}</h2>
                   <!-- 标题 + 类型选择 -->
-                  <div class="dw-paper__head px-4 pt-5 pb-2 flex flex-col gap-2">
+                  <div v-show="!previewing" class="dw-paper__head px-4 pt-5 pb-2 flex flex-col gap-2">
                     <input
                       type="text"
                       :value="activeDoc.title"
                       @input="onTitleInput"
                       placeholder="文档标题"
-                      class="dw-title-input w-full bg-transparent border-0 outline-none text-xl md:text-2xl font-bold text-white placeholder-gray-600 focus:ring-0"
+                      aria-label="文档标题" class="dw-title-input w-full bg-transparent border-0 outline-none text-xl md:text-2xl font-bold text-white placeholder-gray-600 focus:ring-0"
                       data-test="docs-title-input"
                     />
                     <div class="flex items-center gap-1.5 flex-wrap">
@@ -1243,7 +1274,7 @@ watch(filterType, () => {
                   </div>
 
                   <!-- 工具栏 -->
-                  <div class="dw-toolbar px-4 py-2 flex items-center gap-1 flex-wrap">
+                  <div v-show="!previewing" class="dw-toolbar px-4 py-2 flex items-center gap-1 flex-wrap">
                     <button type="button" class="dw-tb" :class="isActive('bold') ? 'dw-tb--active' : ''" @click="toggleBold" title="加粗">
                       <Bold class="w-3.5 h-3.5" />
                     </button>
@@ -1307,7 +1338,7 @@ watch(filterType, () => {
           </section>
 
           <!-- ─────────────── 右侧：文档信息 + 后续预告 ─────────────── -->
-          <aside class="md:col-span-3 flex flex-col gap-3">
+          <aside class="md:col-span-3 flex flex-col gap-3" :inert="previewing && !!activeDoc">
             <!-- AI 润色面板（仅在 aiPanelOpen 时显示） -->
             <div
               v-if="aiPanelOpen"
@@ -1513,6 +1544,10 @@ watch(filterType, () => {
               </p>
             </div>
 
+            <nav v-if="activeDoc && outline.length" class="dw-panel contents-nav" aria-label="文档大纲">
+              <h2 class="dw-side-title">文档大纲</h2>
+              <button v-for="entry in outline" :key="entry.pos" @click="goToHeading(entry.pos)">{{entry.label}}</button>
+            </nav>
             <div class="dw-panel p-3.5">
               <div class="flex items-center gap-2 mb-3">
                 <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.6)]"></span>
@@ -2322,3 +2357,5 @@ watch(filterType, () => {
   }
 }
 </style>
+
+<style src="./workflow.css"></style>

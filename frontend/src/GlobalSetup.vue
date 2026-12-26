@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Terminal, User, FileText, ArrowRight, Upload, Sparkles, Loader2, FileUp, ClipboardPaste } from 'lucide-vue-next'
 import { parseFile } from '@/utils/ocrHelper.js'
@@ -17,6 +17,9 @@ const dropZoneActive = ref(false)
 const error = ref('')
 const parseSuccess = ref(false)
 
+const ready = computed(() => [!!candidate_name.value.trim(), resumeText.value.trim().length >= 20])
+const completed = computed(() => ready.value.filter(Boolean).length)
+const focusField = id => document.getElementById(id)?.focus()
 const processFile = async (file) => {
   isParsing.value = true
   error.value = ''
@@ -53,6 +56,7 @@ const handleFileSelect = (event) => {
 }
 
 const handleSave = async () => {
+  if (isSaving.value || isParsing.value) return
   if (!candidate_name.value.trim()) {
     error.value = '请填写姓名'
     setTimeout(() => { error.value = '' }, 3000)
@@ -65,17 +69,20 @@ const handleSave = async () => {
   }
 
   isSaving.value = true
-  await new Promise(resolve => setTimeout(resolve, 600))
-
-  localStorage.setItem('candidate_name', candidate_name.value.trim())
-  localStorage.setItem('resume_text', resumeText.value.trim())
-
-  isSaving.value = false
+  try {
+    localStorage.setItem('resume_text', resumeText.value.trim())
+    localStorage.setItem('candidate_name', candidate_name.value.trim())
+  } catch {
+    error.value = '浏览器未能保存完整资料，请检查存储权限或可用空间后重试。'
+    return
+  } finally {
+    isSaving.value = false
+  }
   router.push('/dashboard')
 }
 
 const handleKeyDown = (event) => {
-  if (event.key === 'Enter' && event.ctrlKey) handleSave()
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); handleSave() }
 }
 
 onMounted(() => {
@@ -92,7 +99,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen relative flex items-center justify-center overflow-hidden bg-[#050505]">
+  <div class="work-page setup-page min-h-screen relative flex items-center justify-center overflow-hidden bg-[#050505]">
     <!-- 动态网格背景 -->
     <div class="absolute inset-0 pointer-events-none">
       <div class="absolute inset-0" style="background-image: linear-gradient(rgba(168, 85, 247, 0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(168, 85, 247, 0.06) 1px, transparent 1px); background-size: 40px 40px;"></div>
@@ -106,29 +113,29 @@ onMounted(() => {
     </div>
 
     <!-- 主表单容器 -->
-    <div class="relative z-10 w-full max-w-3xl mx-4 transition-all duration-700" :class="isLoaded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'">
+    <div class="setup-layout relative z-10 w-full max-w-3xl mx-4 transition-all duration-700" :class="isLoaded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'">
       <!-- 标题区 -->
-      <div class="text-center mb-6 md:mb-10">
-        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-purple-500/20 bg-purple-500/5 mb-4">
-          <Terminal class="w-4 h-4 text-purple-400" />
-          <span class="text-xs text-purple-400/80 font-mono tracking-wider">AI CAREER NAVIGATOR</span>
-        </div>
-        <h1 class="text-2xl md:text-4xl font-bold bg-gradient-to-r from-purple-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent mb-3">开启你的职业导航</h1>
-        <p class="text-sm text-gray-500">输入姓名，上传或粘贴简历，AI 将为你深度解析</p>
-      </div>
-
-      <!-- 表单卡片 -->
-      <div class="backdrop-blur-xl bg-white/[0.02] border border-white/10 rounded-2xl p-4 md:p-8 shadow-2xl">
+      <aside class="setup-intro">
+        <h1>职业档案</h1>
+        <p class="profile-summary" aria-live="polite">已满足 {{completed}} / 2 项填写要求</p>
+        <div class="profile-track"><i :style="{width:completed*50+'%'}"></i></div>
+        <nav aria-label="资料检查">
+          <button @click="focusField('profile-name')"><b>01　姓名</b><span>{{ready[0]?'已填写':'待填写'}}</span></button>
+          <button @click="focusField('profile-resume')"><b>02　简历正文</b><span>{{ready[1]?'已达标':'还需 '+(20-resumeText.trim().length)+' 字'}}</span></button>
+        </nav>
+        <p class="setup-local">姓名与简历正文保存在当前浏览器。请在个人设备上使用。</p>
+      </aside>
+      <div class="setup-form backdrop-blur-xl bg-white/[0.02] border border-white/10 rounded-2xl p-4 md:p-8 shadow-2xl">
         <div class="space-y-4 md:space-y-6">
           <!-- 姓名输入 -->
           <div class="space-y-2">
-            <label class="flex items-center gap-2 text-sm font-medium text-gray-300">
+            <label for="profile-name" class="flex items-center gap-2 text-sm font-medium text-gray-300">
               <User class="w-4 h-4 text-purple-400" />
               姓名
               <span class="text-red-400">*</span>
             </label>
             <input
-              v-model="candidate_name"
+              autocomplete="name" id="profile-name" v-model="candidate_name"
               type="text"
               placeholder="请输入你的真实姓名"
               @keydown="handleKeyDown"
@@ -138,11 +145,11 @@ onMounted(() => {
 
           <!-- 简历双模输入卡片 -->
           <div class="space-y-2">
-            <label class="flex items-center gap-2 text-sm font-medium text-gray-300">
+            <label for="profile-resume" class="flex items-center gap-2 text-sm font-medium text-gray-300">
               <FileText class="w-4 h-4 text-fuchsia-400" />
               简历输入
               <span class="text-red-400">*</span>
-              <span class="text-xs text-gray-500 ml-1">（支持文档与图片格式上传：PDF/Word/TXT/JPG/PNG/WEBP）</span>
+
             </label>
 
             <div class="resume-card relative rounded-2xl border border-white/10 bg-white/[0.02] overflow-hidden">
@@ -157,11 +164,13 @@ onMounted(() => {
                 @dragover.prevent="dropZoneActive = true"
                 @dragleave.prevent="dropZoneActive = false"
                 @drop.prevent="dropZoneActive = false; handleFileDrop($event)"
-                @click="$refs.fileInput?.click()"
+                role="button" tabindex="0" aria-label="上传简历"
+                  @keydown.enter.prevent="$refs.fileInput?.click()"
+                  @keydown.space.prevent="$refs.fileInput?.click()" @click="$refs.fileInput?.click()"
               >
                 <input
                   ref="fileInput"
-                  type="file"
+                  type="file" @click.stop
                   class="hidden"
                   :accept="ACCEPTED_EXTENSIONS"
                   @change="handleFileSelect"
@@ -181,7 +190,7 @@ onMounted(() => {
                   <div class="flex-1">
                     <template v-if="!parseSuccess">
                       <p class="text-gray-300 text-sm font-medium">拖拽简历文档到此处，或点击上传</p>
-                      <p class="text-gray-600 text-xs mt-0.5">支持文档与图片格式上传（PDF/Word/TXT/JPG/PNG/WEBP）</p>
+                      <p class="text-gray-600 text-xs mt-0.5">PDF、Word、TXT、JPG、PNG、WEBP</p>
                     </template>
                     <template v-else>
                       <div class="flex items-center gap-2">
@@ -206,17 +215,17 @@ onMounted(() => {
               <div class="flex items-center gap-3 px-4 py-2 md:px-6 bg-black/20">
                 <div class="h-px flex-1 bg-gradient-to-r from-purple-500/20 to-transparent"></div>
                 <ClipboardPaste class="w-3.5 h-3.5 text-gray-500" />
-                <span class="text-[10px] text-gray-500 font-mono tracking-wider">TEXT INPUT</span>
+              <span class="text-xs text-gray-400">或粘贴正文</span>
                 <div class="h-px flex-1 bg-gradient-to-l from-fuchsia-500/20 to-transparent"></div>
               </div>
 
               <!-- 下半部分：文本编辑区 -->
               <div class="px-4 pb-4">
                 <textarea
-                  v-model="resumeText"
+                  id="profile-resume" v-model="resumeText"
                   rows="8"
                   @keydown="handleKeyDown"
-                  placeholder="或者直接在此处粘贴您的简历纯文本..."
+                  placeholder="在这里粘贴简历，或核对上传后解析出的文字。"
                   class="w-full px-4 py-3 rounded-xl border-2 bg-black/40 text-gray-100 placeholder-gray-600 resize-none focus:outline-none transition-all duration-300 focus:border-purple-500/50 focus:ring-2 focus:ring-fuchsia-500/20 focus:shadow-[0_0_20px_rgba(236,72,153,0.1)] text-base leading-relaxed"
                   :class="resumeText.trim().length >= 20 ? 'border-fuchsia-500/20' : resumeText.trim() ? 'border-red-500/20' : 'border-purple-500/10'"
                 ></textarea>
@@ -242,13 +251,13 @@ onMounted(() => {
         <!-- 提交按钮 -->
         <button
           @click="handleSave"
-          :disabled="!candidate_name.trim() || resumeText.trim().length < 20 || isSaving"
+          :disabled="!candidate_name.trim() || resumeText.trim().length < 20 || isSaving || isParsing"
           class="shimmer-btn w-full mt-4 md:mt-8 py-4 rounded-xl font-semibold text-sm transition-all duration-300 hover:scale-[1.02] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2.5 overflow-hidden relative bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg shadow-purple-500/30 hover:shadow-xl hover:shadow-purple-500/50"
         >
           <span class="absolute inset-0 shimmer-effect pointer-events-none"></span>
           <Loader2 v-if="isSaving" class="w-4 h-4 animate-spin relative z-10" />
           <ArrowRight v-else class="w-4 h-4 relative z-10" />
-          <span class="relative z-10">{{ isSaving ? '保存中...' : '开启航程' }}</span>
+          <span class="relative z-10">{{ isSaving ? '保存中...' : '保存并进入工作台' }}</span>
         </button>
 
         <p class="text-center text-xs text-gray-600 mt-4">快捷键：Ctrl + Enter 保存</p>
@@ -256,17 +265,11 @@ onMounted(() => {
 
       <!-- 错误提示 -->
       <transition name="fade">
-        <div v-if="error" class="mt-4 bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-sm text-red-400 text-center">
+        <div role="alert" v-if="error" class="mt-4 bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-sm text-red-400 text-center">
           {{ error }}
         </div>
       </transition>
 
-      <!-- 底部装饰 -->
-      <div class="flex items-center justify-center gap-4 mt-4 md:mt-8">
-        <div class="h-px flex-1 bg-gradient-to-r from-transparent to-purple-500/20"></div>
-        <div class="w-1.5 h-1.5 rounded-full bg-purple-500/30"></div>
-        <div class="h-px flex-1 bg-gradient-to-l from-transparent to-pink-500/20"></div>
-      </div>
     </div>
   </div>
 </template>
@@ -336,3 +339,5 @@ input::-webkit-search-results-decoration { display: none; }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>
+
+<style src="./workflow.css"></style>

@@ -32,6 +32,7 @@ const API_BASE_URL = isLocalDev ? 'http://127.0.0.1:8000/api' : '/api'
 
 const historyRecords = ref([])
 const isLoading = ref(true)
+const expanded = ref(null)
 const searchQuery = ref('')
 const filterCategory = ref('all')
 const filterSaved = ref('all')
@@ -49,7 +50,9 @@ const showClearConfirm = ref(false)
 const isClearing = ref(false)
 const busyRecordIds = ref(new Set())
 
+const loadFailed = ref(false)
 const loadHistory = async () => {
+  loadFailed.value = false
   isLoading.value = true
   try {
     const res = await fetch(`${API_BASE_URL}/history?limit=100`, {
@@ -57,8 +60,10 @@ const loadHistory = async () => {
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
-    historyRecords.value = data.records || []
+    if (!Array.isArray(data.records)) throw new Error('档案格式异常')
+    historyRecords.value = data.records
   } catch (err) {
+    loadFailed.value = true
     console.error('加载历史记录失败:', err)
   } finally {
     isLoading.value = false
@@ -211,7 +216,7 @@ onMounted(loadHistory)
 </script>
 
 <template>
-  <div class="min-h-[100dvh] bg-[#050505] relative overflow-hidden text-gray-200">
+  <div class="work-page archive-page min-h-[100dvh] bg-[#050505] relative overflow-hidden text-gray-200">
     <div class="absolute inset-0 pointer-events-none z-0">
       <div class="absolute top-0 left-0 w-[50vw] h-[50vh] bg-gradient-to-br from-purple-600/10 via-pink-500/5 to-transparent blur-3xl animate-pulse-slow"></div>
       <div class="absolute bottom-0 right-0 w-[50vw] h-[50vh] bg-gradient-to-tl from-cyan-500/10 via-blue-500/5 to-transparent blur-3xl animate-pulse-slower"></div>
@@ -219,22 +224,23 @@ onMounted(loadHistory)
 
     <div class="relative z-10 flex flex-col h-full">
       <div class="bg-white/[0.02] backdrop-blur-xl border-b border-white/[0.05] px-4 py-4">
-        <div class="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="archive-head max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div class="flex items-center gap-3">
-            <button @click="router.push('/dashboard')" class="p-2 rounded-lg hover:bg-white/5 transition-all duration-300 group">
+            <button aria-label="返回工作台" @click="router.push('/dashboard')" class="p-2 rounded-lg hover:bg-white/5 transition-all duration-300 group">
               <ArrowLeft class="w-5 h-5 text-gray-400 group-hover:text-white transition-colors" />
             </button>
             <div class="flex items-center gap-2">
               <History class="w-6 h-6 text-purple-400" />
               <h1 class="text-xl font-bold text-white">历史档案</h1>
+              <span v-if="!isLoading && !loadFailed" class="archive-count">{{ filteredRecords.length }} 条</span>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3">
+          <div class="archive-tools flex flex-wrap items-center gap-3">
             <!-- Segmented Control 收藏过滤 -->
             <div class="flex items-center gap-1 p-1 rounded-lg bg-white/5 backdrop-blur-sm border border-white/10">
               <button
-                @click="filterSaved = 'all'"
+                :aria-pressed="filterSaved === 'all'" @click="filterSaved = 'all'"
                 :class="[
                   'px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-200',
                   filterSaved === 'all'
@@ -245,7 +251,7 @@ onMounted(loadHistory)
                 全部记录
               </button>
               <button
-                @click="filterSaved = 'saved'"
+                :aria-pressed="filterSaved === 'saved'" @click="filterSaved = 'saved'"
                 :class="[
                   'px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-200',
                   filterSaved === 'saved'
@@ -253,20 +259,20 @@ onMounted(loadHistory)
                     : 'text-gray-400 hover:text-gray-300 hover:bg-white/5'
                 ]"
               >
-                🌟 仅看收藏
+                仅看收藏
               </button>
             </div>
             <div class="relative">
               <Search class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
               <input
-                v-model="searchQuery"
+                aria-label="搜索记录" v-model="searchQuery"
                 type="text"
                 placeholder="搜索记录..."
                 class="bg-white/5 border border-white/10 rounded-lg py-2 pl-9 pr-4 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-purple-500/50 w-48 md:w-64 transition-all duration-300"
               />
             </div>
             <!-- 类型过滤下拉：使用 CustomDropdown 替换原生 select Requirements: 11.9, 12.1-12.4 -->
-            <div class="w-44">
+            <div class="archive-select w-44">
               <CustomDropdown
                 v-model="filterCategory"
                 :options="categoryFilterOptions"
@@ -288,7 +294,7 @@ onMounted(loadHistory)
       <div class="flex-1 overflow-y-auto p-4 md:p-6">
         <div class="max-w-6xl mx-auto">
           <!-- 自动清理规则提示（暗黑赛博风格，轻提示） -->
-          <div class="mb-4 flex items-start gap-2.5 px-4 py-2.5 rounded-xl border border-amber-400/15 bg-amber-500/[0.04] backdrop-blur-sm">
+          <div class="archive-tip mb-4 flex items-start gap-2.5 px-4 py-2.5 rounded-xl border border-amber-400/15 bg-amber-500/[0.04] backdrop-blur-sm">
             <Star class="w-3.5 h-3.5 text-amber-300/80 flex-shrink-0 mt-0.5" />
             <p class="text-xs text-amber-200/75 leading-relaxed">
               <span class="hidden md:inline">普通历史记录会自动清理；重要内容请点击星标收藏。</span>
@@ -301,19 +307,39 @@ onMounted(loadHistory)
             <Loader2 class="w-8 h-8 text-purple-400 animate-spin" />
           </div>
 
-          <div v-else-if="filteredRecords.length === 0" class="flex flex-col items-center justify-center h-64 text-center">
+          <div v-else-if="loadFailed" class="archive-empty" role="alert">
+            <History :size="32" /><h2>暂时无法加载历史记录</h2>
+            <button @click="loadHistory">重新加载</button>
+          </div>
+          <div v-else-if="filteredRecords.length === 0" class="archive-empty">
             <component :is="filterSaved === 'saved' ? Star : History" class="w-12 h-12 text-gray-600 mb-4" />
-            <p class="text-gray-500">
-              {{ filterSaved === 'saved' ? '暂无收藏记录，去收藏一些对话吧 🌟' : '暂无历史记录' }}
-            </p>
+            <template v-if="searchQuery.trim() || filterCategory !== 'all'">
+              <h2>没有匹配的记录</h2>
+              <p>换个关键词，或清除搜索和类型筛选。</p>
+              <button @click="searchQuery = ''; filterCategory = 'all'">清除筛选</button>
+            </template>
+            <template v-else-if="filterSaved === 'saved'">
+              <h2>还没有收藏</h2>
+              <p>在记录卡片上点亮星标，方便下次继续查看。</p>
+              <button @click="filterSaved = 'all'">查看全部记录</button>
+            </template>
+            <template v-else>
+              <h2>暂无历史记录</h2>
+              <p>完成简历诊断、模拟面试或职业规划后，可在这里查看已保存的内容。</p>
+              <div class="archive-links">
+                <RouterLink to="/resume-diagnosis">简历诊断 ↗</RouterLink>
+                <RouterLink to="/interview">模拟面试 ↗</RouterLink>
+                <RouterLink to="/career-planning">职业规划 ↗</RouterLink>
+              </div>
+            </template>
           </div>
 
-          <div v-else v-auto-animate class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div v-else v-auto-animate class="reading-list grid grid-cols-1 gap-4">
             <div
               v-for="record in filteredRecords"
               :key="record.id"
-              @click="goToRecord(record)"
-              class="group relative overflow-hidden bg-[#151520]/60 backdrop-blur-2xl border border-white/5 rounded-2xl p-5 pb-14 cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:border-purple-500/30 hover:shadow-[0_0_20px_rgba(168,85,247,0.1)]"
+              tabindex="0" @keydown.enter.self="goToRecord(record)" @click="goToRecord(record)"
+              :class="{ unfolded: expanded === record.id }" class="archive-entry group relative overflow-hidden bg-[#151520]/60 backdrop-blur-2xl border border-white/5 rounded-2xl p-5 pb-14 cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:border-purple-500/30 hover:shadow-[0_0_20px_rgba(168,85,247,0.1)]"
             >
               <div class="flex items-center justify-between mb-3">
                 <div class="flex items-center gap-2 min-w-0">
@@ -322,15 +348,17 @@ onMounted(loadHistory)
                 </div>
                 <span class="text-[10px] text-gray-600 flex-shrink-0 ml-2">{{ record.created_at }}</span>
               </div>
-              <p class="text-sm text-gray-300 line-clamp-2 mb-2">{{ record.user_input || '无输入记录' }}</p>
-              <p v-if="record.ai_result" class="text-xs text-gray-500 line-clamp-2">{{ record.ai_result.substring(0, 100) }}...</p>
+              <p class="record-query text-sm text-gray-300 line-clamp-2 mb-2">{{ record.user_input || '无输入记录' }}</p>
+              <p v-if="record.ai_result" class="record-response text-xs text-gray-500 line-clamp-2">{{ record.ai_result.length > 100 ? record.ai_result.slice(0, 100) + '…' : record.ai_result }}</p>
               <div v-if="Object.keys(parseScores(record.scores)).length" class="mt-3 flex flex-wrap gap-1">
                 <span v-for="(value, key) in parseScores(record.scores)" :key="key" class="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400">
                   {{ key }}: {{ value }}
                 </span>
               </div>
 
-              <div class="absolute right-4 bottom-4 flex items-center gap-2">
+              <div class="record-actions">
+                <button class="read-more" :aria-expanded="expanded === record.id" @click.stop="expanded = expanded === record.id ? null : record.id">{{expanded === record.id ? '收起全文' : '展开全文'}}</button>
+                <button class="open-original" @click.stop="goToRecord(record)">打开原记录 ↗</button>
                 <button
                   @click.stop="toggleSaveRecord(record)"
                   :disabled="busyRecordIds.has(record.id)"
@@ -338,7 +366,7 @@ onMounted(loadHistory)
                   :class="record.is_saved
                     ? 'border-amber-300/50 bg-amber-400/10 text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.22)]'
                     : 'border-white/10 bg-black/20 text-gray-500 hover:text-amber-300 hover:border-amber-300/40 hover:bg-amber-400/10'"
-                  title="保存/取消保存"
+                  :aria-pressed="Boolean(record.is_saved)" title="保存/取消保存"
                 >
                   <Star class="w-4 h-4" :fill="record.is_saved ? 'currentColor' : 'none'" />
                 </button>
@@ -390,3 +418,5 @@ onMounted(loadHistory)
 @keyframes pulse-slow { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.1); opacity: 1; } }
 .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>
+
+<style src="./workflow.css"></style>
