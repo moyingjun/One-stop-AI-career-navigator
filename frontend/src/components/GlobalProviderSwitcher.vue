@@ -54,7 +54,7 @@ const dropdownRef = ref(null)
 
 // 下拉位置（fixed 定位坐标，相对视口）
 const dropdownPos = ref({ top: 0, left: 0 })
-const DROPDOWN_WIDTH = 280  // 与下方模板 width 保持一致（w-[280px]）
+const DROPDOWN_WIDTH = 342  // 与下方模板 width 保持一致（w-[342px]）
 const VIEWPORT_PADDING = 8  // 防止贴边
 
 const displayLabel = computed(() => {
@@ -80,14 +80,15 @@ const statusBadge = (provider) => {
   if (!provider) return ''
   if (llmProviderStore.currentProviderId === provider.id && isSelectable(provider)) return '当前'
   if (provider.is_placeholder || provider.status !== 'online') return '未配置'
-  return 'Standby'
+  return '可切换'
 }
 
 /** 计算下拉位置：基于 trigger 在视口中的位置 */
 const computePosition = () => {
   if (!triggerRef.value) return
   const rect = triggerRef.value.getBoundingClientRect()
-  const top = rect.bottom + 8  // 与 trigger 间距 8px
+  const height = dropdownRef.value?.offsetHeight || 0
+  const top = Math.max(VIEWPORT_PADDING, Math.min(rect.bottom + 8, window.innerHeight-height-VIEWPORT_PADDING))  // 与 trigger 间距 8px
 
   let left
   if (props.placement === 'bottom-left') {
@@ -109,6 +110,9 @@ const openDropdown = async () => {
   open.value = true
   await nextTick()
   computePosition()
+  const menu = dropdownRef.value
+  const first = menu?.querySelector('button:not(:disabled)') || menu
+  first?.focus({preventScroll:true})
 }
 
 const closeDropdown = () => {
@@ -149,11 +153,25 @@ const handleOutside = (e) => {
 }
 
 const handleKeydown = (e) => {
-  if (e.key === 'Escape' && open.value) closeDropdown()
+  if (!open.value) return
+  if (e.key === 'Escape' || e.key === 'Tab') {
+    closeDropdown()
+    triggerRef.value?.focus({preventScroll:true})
+    return
+  }
+  if (!['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return
+  const items = Array.from(dropdownRef.value?.querySelectorAll('button:not(:disabled)') || [])
+  if (!items.length) return
+  e.preventDefault()
+  const i = items.indexOf(document.activeElement)
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length-1 :
+    (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+  items[next].focus()
 }
 
 // 滚动 / resize：直接关闭，避免位置错位
-const handleScrollOrResize = () => {
+const handleScrollOrResize = (e) => {
+  if (e.target instanceof Node && dropdownRef.value?.contains(e.target)) return
   if (open.value) closeDropdown()
 }
 
@@ -178,7 +196,7 @@ onBeforeUnmount(() => {
     <button
       ref="triggerRef"
       type="button"
-      @click="toggleDropdown"
+      @click="toggleDropdown" aria-haspopup="menu" :aria-expanded="open" @keydown.down.prevent="openDropdown"
       class="backdrop-blur-md rounded-full flex items-center gap-2 transition-all duration-200"
       :class="[
         compact ? 'px-2.5 py-1' : 'px-3 py-1.5',
@@ -224,14 +242,17 @@ onBeforeUnmount(() => {
       <transition name="provider-fade">
         <div
           v-if="open"
-          ref="dropdownRef"
-          class="provider-switcher-dropdown fixed w-[280px] rounded-xl border border-emerald-500/25 bg-[#0a0f1a]/95 backdrop-blur-2xl shadow-[0_0_30px_rgba(0,0,0,0.6),0_0_15px_rgba(16,185,129,0.12)] overflow-hidden"
+          ref="dropdownRef" tabindex="-1" aria-label="选择 AI 引擎"
+          class="provider-switcher-dropdown fixed w-[342px] rounded-xl border border-emerald-500/25 bg-[#0a0f1a]/95 backdrop-blur-2xl shadow-[0_0_30px_rgba(0,0,0,0.6),0_0_15px_rgba(16,185,129,0.12)] overflow-hidden"
           :style="{ top: dropdownPos.top + 'px', left: dropdownPos.left + 'px' }"
           data-test="global-provider-switcher-dropdown"
           role="menu"
         >
           <div class="px-3 py-2 border-b border-white/[0.06]">
-            <p class="text-[10px] text-gray-500 font-mono uppercase tracking-wider">AI 引擎切换</p>
+            <strong>选择 AI 引擎</strong>
+            <p v-if="llmProviderStore.loading" role="status">正在读取引擎列表…</p>
+            <div v-else-if="llmProviderStore.error" role="alert">列表加载失败　<button @click="llmProviderStore.loadProviders()">重试</button></div>
+            <p v-else-if="!hasOnlineProvider">当前没有可用引擎。请检查模型配置。</p>
           </div>
 
           <div class="py-1 max-h-[280px] overflow-y-auto provider-switcher-scroll">
@@ -239,8 +260,8 @@ onBeforeUnmount(() => {
               v-for="provider in llmProviderStore.providers"
               :key="provider.id"
               type="button"
-              :disabled="!isSelectable(provider) && llmProviderStore.currentProviderId !== provider.id"
-              @click="handleSelect(provider)"
+              :disabled="!isSelectable(provider)"
+              @click="handleSelect(provider); triggerRef?.focus()"
               class="w-full px-3 py-2 flex items-start justify-between gap-2 transition-all duration-150 text-left disabled:opacity-40 disabled:cursor-not-allowed"
               :class="llmProviderStore.currentProviderId === provider.id
                 ? 'bg-emerald-500/10 text-emerald-200'
@@ -298,6 +319,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.provider-switcher-dropdown{width:min(342px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:#1c1a2c;border:1px solid #504763;box-shadow:0 18px 48px #0007;color:#f5f3ff}
+.provider-switcher-dropdown strong{font-size:16px}
+.provider-switcher-dropdown p,.provider-switcher-dropdown .text-gray-600,.provider-switcher-dropdown .text-gray-500{font-size:13px;color:#bcb6cd}
+.provider-switcher-dropdown button[role=menuitem]{padding:12px 14px;opacity:1}
+.provider-switcher-dropdown button[role=menuitem] .font-medium{font-size:14px}
+.provider-switcher-dropdown button:disabled{color:#b2abc6}
+.provider-switcher-dropdown button:focus-visible{outline:2px solid #bf9fff;outline-offset:-3px}
+.provider-switcher-dropdown [role=alert] button{color:#dfccff;text-decoration:underline}
+
 /* Teleport 出去的元素不受 scoped 限制；
    这里只为 trigger 区域提供过渡，下拉本身的过渡靠全局非 scoped 选择器 */
 </style>

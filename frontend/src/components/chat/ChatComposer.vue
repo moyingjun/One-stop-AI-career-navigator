@@ -32,7 +32,7 @@ const inputText = ref('')
 const canSend = computed(() => inputText.value.trim().length > 0 && !props.isLoading)
 
 function handleEnter(event) {
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (!event.isComposing && event.keyCode !== 229 && event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()
     handleSend()
   }
@@ -95,7 +95,7 @@ defineExpose({ focus, setInput, inputText })
     </button>
 
     <textarea
-      ref="inputRef"
+      ref="inputRef" aria-label="给职业助手发送消息" data-draft
       v-model="inputText"
       @keydown="handleEnter"
       :placeholder="placeholder"
@@ -104,7 +104,7 @@ defineExpose({ focus, setInput, inputText })
     ></textarea>
 
     <button
-      @click="handleSend"
+      @click="handleSend" aria-label="发送消息"
       :disabled="!canSend"
       class="flex-shrink-0 px-4 py-2.5 rounded-xl font-semibold text-sm shadow-lg transition-all duration-300 hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 overflow-hidden relative bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-cyan-500/30 hover:shadow-xl hover:shadow-cyan-500/50 mb-0.5"
     >
@@ -116,11 +116,17 @@ defineExpose({ focus, setInput, inputText })
   <div class="flex items-center gap-2 mt-2">
     <Sparkles class="w-3 h-3 text-cyan-500/50" />
     <!-- 旧文案"附件仅作本轮对话上下文"会让用户以为可以临时上传;附件入口已禁用,因此改为中性提示。 -->
-    <span class="text-xs text-gray-500">AI 职场领航员 · 文档引用功能稍后开放</span>
+    <span class="text-xs text-gray-500">{{ isLoading ? '正在回复…' : inputText.trim() ? 'Enter 发送 · Shift + Enter 换行' : '文档引用功能稍后开放' }}</span>
   </div>
 </template>
 
 <style scoped>
+textarea[data-draft]{field-sizing:content;min-height:2.25rem;max-height:min(18dvh,8rem);min-width:0;overflow:auto;padding:6px 4px;color:#f3efff;line-height:1.6;overflow-wrap:anywhere}
+textarea[data-draft]:focus-visible{outline:1px solid #ac90ff;border-radius:8px}
+button[aria-label="发送消息"]{background:#7547db;box-shadow:none;min-height:40px}
+button[aria-label="发送消息"]:disabled{background:#403855}
+@media(max-width:550px){textarea[data-draft]{font-size:16px}}
+
 .personal-file-tag {
   border: 1px solid rgba(255, 255, 255, 0.15);
   background: rgba(255, 255, 255, 0.04);

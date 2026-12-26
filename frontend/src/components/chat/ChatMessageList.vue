@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    ref="containerRef"
+    ref="containerRef" role="log" aria-label="当前对话" tabindex="0"
     class="chat-message-list flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-1"
   >
     <div v-for="item in renderedMessages" :key="item.index" class="chat-message">
@@ -214,6 +214,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.chat-message-list{overscroll-behavior:contain;overflow-wrap:anywhere}
+.chat-message-list:focus-visible{outline:2px solid #ad94ff;outline-offset:-2px}
+.chat-message .text-gray-500{color:#b7b4cc}
+.chat-message .justify-end p:first-child{white-space:pre-wrap}
+.chat-markdown{line-height:1.75}
+.chat-markdown :deep(pre),.chat-markdown :deep(table){overflow-x:auto;max-width:100%;display:block}
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 4px;
 }

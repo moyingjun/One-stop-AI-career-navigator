@@ -10,7 +10,7 @@
  *   - 点击 pill 展开，展开后输入框自动 focus
  *   - 归档按钮：手动归档当前完整对话到历史
  */
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, watch } from 'vue'
 import { MessageSquare, ChevronDown, ChevronUp, Archive, Plus } from 'lucide-vue-next'
 import { useChatSessionStore } from '@/stores/chatSessionStore'
 import { archiveDashboardChat } from '@/services/historyClient.js'
@@ -29,7 +29,18 @@ const chatStore = useChatSessionStore()
 const composerRef = ref(null)
 const messageListRef = ref(null)
 
+// Keep the unsent text only in this mounted dock and only for this session.
+let pendingDraft = null
+watch(() => chatStore.currentSessionId, () => { pendingDraft = null })
+watch(composerRef, composer => {
+  if (composer && pendingDraft !== null) {
+    composer.setInput(pendingDraft)
+    pendingDraft = null
+    composer.focus()
+  }
+})
 async function toggleDock() {
+  if (!chatStore.isCollapsed) pendingDraft = composerRef.value?.inputText || ''
   chatStore.toggleCollapsed()
   if (!chatStore.isCollapsed) {
     await nextTick()
@@ -128,7 +139,9 @@ defineExpose({ focus, setInput, scrollToBottom })
         <div class="chat-dock-accent absolute top-0 left-0 right-0 h-px pointer-events-none" aria-hidden="true"></div>
 
         <!-- 顶部操作栏：归档 + 新建对话 + 折叠 -->
-        <div class="chat-dock-fold-wrap absolute top-2 right-2 flex items-center gap-1.5">
+        <div class="chat-dock-fold-wrap flex items-center gap-1.5"
+             :class="chatStore.messages.length ? 'conversation-tools' : 'absolute top-2 right-2'">
+          <span v-if="chatStore.messages.length" class="mr-auto text-sm text-purple-100">当前对话</span>
           <!-- 归档按钮 -->
           <button
             type="button"
@@ -193,6 +206,11 @@ defineExpose({ focus, setInput, scrollToBottom })
 </template>
 
 <style scoped>
+.input-wrapper .chat-dock-fold-wrap.conversation-tools{position:relative;inset:auto;flex:none;border-bottom:1px solid #49415e;padding:0 0 9px;margin-bottom:10px}
+.conversation-tools button{min-height:32px;min-width:32px}
+.input-wrapper:has(.conversation-tools){max-height:80dvh;display:flex;flex-direction:column;overflow-y:auto}
+.input-wrapper:has(.conversation-tools) .chat-message-list{min-height:100px;flex:0 1 auto}
+
 /* ── 浮动对话框：折叠 / 展开过渡 ────────────────────────── */
 .chat-dock-enter-active,
 .chat-dock-leave-active {

@@ -1,6 +1,6 @@
 <script setup>
 /**
- * ResumeBuilderWorkspace.vue —— 简历预览构建器工作区(全屏 Modal)
+ * ResumeBuilderWorkspace.vue —— 简历制作工作区(全屏 Modal)
  *
  * 三栏布局:
  *   - 左 320px:DraftReadonlyPanel(只读草稿)
@@ -32,6 +32,21 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'close'])
 
 const store = useResumeBuilderStore()
+const view = ref('edit')
+const panes = [['draft','原稿'],['edit','编辑'],['proof','预览与导出']]
+const sectionNames = ['基础信息','教育经历','项目经历','工作经历','奖项','证书','技能','确认结果']
+const formColumn = ref(null)
+function visit(index) {
+  const target = formColumn.value?.querySelectorAll('.rb-section, .confirm-resume')[index]
+  if (!target) return
+  target.scrollIntoView({block:'start'})
+  target.setAttribute('tabindex','-1')
+  target.focus({preventScroll:true})
+}
+watch(() => props.modelValue, value => { if (value) view.value='edit' })
+watch(() => store.isConfirmedByUser, (value, old) => {
+  if (value && old === false && props.modelValue) view.value='proof'
+})
 
 // ─── 关闭逻辑 ──
 const handleClose = () => {
@@ -40,7 +55,7 @@ const handleClose = () => {
 }
 
 const onEsc = (e) => {
-  if (e.key === 'Escape' && props.modelValue) handleClose()
+  if (e.key === 'Escape' && props.modelValue && !document.querySelector('.confirm-resume__modal-btn, .export-risk__btn')) handleClose()
 }
 
 onMounted(() => {
@@ -130,8 +145,8 @@ const onDismissTimeoutBanner = () => {
           <div class="flex items-center gap-2">
             <FileEdit class="w-4 h-4 text-cyan-300" />
             <div class="flex flex-col leading-tight">
-              <h2 class="text-sm font-semibold text-white">简历预览构建器</h2>
-              <span class="text-[11px] text-gray-400">结构化简历 · 模板预览 · 导出投递版</span>
+              <h2 class="text-sm font-semibold text-white">简历制作</h2>
+              <span class="text-[11px] text-gray-400">核对内容后，选择模板并导出</span>
             </div>
           </div>
           <button
@@ -178,11 +193,14 @@ const onDismissTimeoutBanner = () => {
         <!-- Beta 提示横幅:实验功能,提醒用户核对后再导出 -->
         <div class="rb-workspace__beta-banner" role="note" data-test="resume-builder-beta-banner">
           <span class="rb-workspace__beta-tag">Beta</span>
-          <span class="rb-workspace__beta-text">实验功能:请核对 AI 抽取结果后再导出。</span>
+          <span class="rb-workspace__beta-text">{{store.isConfirmedByUser ? '内容已确认，可导出 PDF 或 DOCX。' : '请核对抽取结果，在编辑区底部确认后导出。'}}</span>
         </div>
 
         <!-- 三栏 -->
-        <div class="rb-workspace__body">
+        <nav class="pane-choice" aria-label="制作视图">
+          <button v-for="[id,title] in panes" :key="id" :aria-pressed="view===id" @click="view=id">{{title}}</button>
+        </nav>
+        <div class="rb-workspace__body" :data-view="view">
           <aside class="rb-workspace__col rb-workspace__col--left">
             <DraftReadonlyPanel
               :plain-text="props.draft?.plain_text || ''"
@@ -190,7 +208,10 @@ const onDismissTimeoutBanner = () => {
             />
           </aside>
 
-          <section class="rb-workspace__col rb-workspace__col--center">
+          <section ref="formColumn" class="rb-workspace__col rb-workspace__col--center">
+            <nav v-if="store.resumeJson && !isExtracting" class="jump-links" aria-label="简历章节">
+              <button v-for="(label,i) in sectionNames" :key="label" @click="visit(i)">{{label}}</button>
+            </nav>
             <div v-if="isExtracting" class="rb-workspace__loading">
               <Loader2 class="w-6 h-6 animate-spin text-cyan-300" />
               <p class="mt-3 text-sm text-gray-300">AI 正在抽取草稿,请稍候</p>
@@ -427,21 +448,43 @@ const onDismissTimeoutBanner = () => {
   opacity: 0;
 }
 
-@media (max-width: 1100px) {
-  .rb-workspace__body {
-    grid-template-columns: 280px 1fr 380px;
-  }
-}
-@media (max-width: 900px) {
-  .rb-workspace__body {
-    grid-template-columns: 1fr;
-    grid-auto-rows: minmax(280px, auto);
-    overflow-y: auto;
-  }
-}
 
-/* ─────────────── 打印样式(导出 PDF) ─────────────── */
-/* 当 body 含 print-only-resume-preview 时,只保留 .rb-preview__doc 内容打印 */
+.rb-workspace{background:#10101c;color:#eeecfa;height:100dvh}
+.rb-workspace__header{background:#1b192a;padding:15px 20px}
+.rb-workspace h2{font-size:20px;margin-bottom:5px}
+.rb-workspace__body{grid-template-columns:minmax(190px, .63fr) minmax(395px,1.22fr) minmax(345px,1.09fr);grid-template-rows:minmax(0,1fr);padding:16px;gap:14px}
+.rb-workspace__col{min-width:0;border-color:#39354d;background:#1b1929;border-radius:14px}
+.rb-workspace__col :deep(.rb-form){height:auto;flex:1;min-height:0;padding:14px;gap:16px}
+.rb-workspace__col :deep(.rb-form > *){flex-shrink:0;min-width:0}
+.rb-workspace__col :deep(.rb-section){background:#211f31;border-color:#413d55}
+.rb-workspace__col :deep(.rb-section__head){padding:12px 14px;background:#272339}
+.rb-workspace__col :deep(.rb-section__title){font-size:15px;color:#faf6ff}
+.rb-workspace__col :deep(.rb-section__body){padding:14px;gap:14px}
+.rb-workspace__col :deep(.rb-field__label-text){font-size:14px;color:#dedbea}
+.rb-workspace__col :deep(input),.rb-workspace__col :deep(textarea){font-size:15px;line-height:1.65;min-width:0}
+.rb-workspace__col :deep(.rb-preview__select){max-width:100%;font-size:13px;background:#302843;color:#ede5ff;border-color:#645885}
+.rb-workspace__col :deep(.rb-preview__head){flex-wrap:wrap;gap:6px}
+.rb-workspace__col :deep(.rb-preview__body){min-height:0;padding:10px;background:#bbb9c9}
+.rb-workspace__col :deep(.rb-preview__doc){min-width:0;overflow-wrap:anywhere}
+.rb-workspace__col :deep(.confirm-resume__btn){background:#7244df;box-shadow:none}
+.jump-links,.pane-choice{display:flex;align-items:center;gap:5px;padding:10px;flex-wrap:wrap;border-bottom:1px solid #373447}
+.jump-links button,.pane-choice button{color:#d9d1f1;border-radius:8px;padding:6px 9px;font-size:13px;background:#302b43}
+.jump-links button:hover,.pane-choice button[aria-pressed=true]{background:#6340b4;color:white}
+.rb-workspace :deep(:focus-visible){outline:2px solid #c1a8ff;outline-offset:-2px}
+.pane-choice{display:none}
+@media screen and (max-width:1050px){
+  .pane-choice{display:flex}.pane-choice button{flex:1;padding:9px 3px}
+  .rb-workspace__body{display:flex;padding:8px}
+  .rb-workspace__col{display:none;flex:1}
+  [data-view=draft] aside,[data-view=edit] .rb-workspace__col--center,[data-view=proof] .rb-workspace__col--right{display:flex}
+  .rb-workspace__header{padding:10px 14px}
+  .rb-workspace h2{font-size:18px}
+  .jump-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}
+  .jump-links button{font-size:13px;padding:8px 0}
+  .rb-workspace__col :deep(.rb-form){padding:8px}
+  .rb-workspace__col :deep(.rb-preview__body){padding:4px}
+}
+@media print{.pane-choice,.jump-links{display:none!important}}
 </style>
 
 <style>
@@ -451,10 +494,12 @@ const onDismissTimeoutBanner = () => {
     display: none !important;
   }
   body.print-only-resume-preview .rb-workspace {
-    position: static !important;
+    position: static !important; height:auto !important; display:block !important;
     background: #fff !important;
     backdrop-filter: none !important;
   }
+  body.print-only-resume-preview .rb-workspace__beta-banner,
+  body.print-only-resume-preview .rb-workspace__timeout-banner,
   body.print-only-resume-preview .rb-workspace__header,
   body.print-only-resume-preview .rb-workspace__col--left,
   body.print-only-resume-preview .rb-workspace__col--center,

@@ -141,7 +141,7 @@ const printPdf = () => {
       @click="onClickPdf"
     >
       <Printer class="w-4 h-4" />
-      <span>导出 PDF</span>
+      <span>打印 / 保存 PDF</span>
     </button>
     <button
       type="button"
@@ -152,7 +152,7 @@ const printPdf = () => {
       @click="onClickDocx"
     >
       <FileText class="w-4 h-4" />
-      <span>导出 DOCX</span>
+      <span>{{exporting?'正在导出…':'导出 DOCX'}}</span>
     </button>
     <p v-if="!store.isConfirmedByUser" class="rb-export__hint">
       <AlertTriangle class="w-3 h-3" />
