@@ -1,4 +1,5 @@
 <script setup>
+import { vReviewDialog } from './reviewDialog.js'
 /**
  * CareerPreviewPanel.vue — 职业规划快速预览浮窗（v2，支持上一条/下一条翻阅）
  *
@@ -77,142 +78,36 @@ function handleGoFull() {
   const rec = currentRecord.value
   emit('go-full', rec?.id || null)
 }
+
+const sheet = ref(null)
+watch(currentIndex, () => sheet.value?.scrollTo(0,0))
+
 </script>
-
 <template>
-  <Teleport to="body">
-    <transition name="panel-slide">
-      <div
-        v-if="visible"
-        class="fixed right-4 top-20 w-[380px] max-h-[72vh] z-[90] flex flex-col rounded-2xl border border-white/10 bg-[#0a0f1a]/92 backdrop-blur-2xl shadow-[0_0_50px_rgba(0,0,0,0.6),0_0_20px_rgba(6,182,212,0.08)]"
-      >
-        <!-- 标题栏 -->
-        <div class="flex items-center justify-between px-5 py-3.5 border-b border-white/[0.06] flex-shrink-0">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center flex-shrink-0">
-              <Compass class="w-4 h-4 text-cyan-300" />
-            </div>
-            <div class="min-w-0">
-              <h3 class="text-sm font-semibold text-gray-100">职业规划概要</h3>
-              <p v-if="recordTime" class="text-[10px] text-gray-500 mt-0.5 truncate">{{ recordTime }}</p>
-            </div>
-          </div>
-          <button
-            @click="emit('close')"
-            class="w-7 h-7 rounded-md flex items-center justify-center border border-white/10 bg-white/[0.03] text-gray-400 hover:text-white hover:border-white/20 hover:bg-white/[0.06] transition-all duration-200 flex-shrink-0"
-            aria-label="关闭"
-          >
-            <X class="w-4 h-4" />
-          </button>
-        </div>
+<Teleport to="body">
 
-        <!-- 翻阅控制条 -->
-        <div
-          v-if="totalCount > 1"
-          class="flex items-center justify-between px-5 py-2 border-b border-white/[0.04] bg-white/[0.01]"
-        >
-          <button
-            @click="goPrev"
-            :disabled="!canPrev"
-            class="flex items-center gap-1 px-2 py-1 rounded-md text-xs border transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
-            :class="canPrev
-              ? 'border-cyan-500/25 text-cyan-300 hover:bg-cyan-500/10 hover:border-cyan-400/50'
-              : 'border-white/10 text-gray-500'"
-          >
-            <ChevronLeft class="w-3.5 h-3.5" />
-            上一条
-          </button>
-          <span class="text-xs text-gray-400 font-mono">
-            {{ currentIndex + 1 }} / {{ totalCount }}
-          </span>
-          <button
-            @click="goNext"
-            :disabled="!canNext"
-            class="flex items-center gap-1 px-2 py-1 rounded-md text-xs border transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
-            :class="canNext
-              ? 'border-cyan-500/25 text-cyan-300 hover:bg-cyan-500/10 hover:border-cyan-400/50'
-              : 'border-white/10 text-gray-500'"
-          >
-            下一条
-            <ChevronRight class="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <!-- 内容区 -->
-        <div class="flex-1 overflow-y-auto custom-scrollbar px-5 py-4">
-          <div
-            v-if="renderedContent"
-            class="dashboard-markdown text-sm leading-relaxed"
-            v-html="renderedContent"
-          ></div>
-          <div v-else class="flex flex-col items-center justify-center py-10 text-center">
-            <Compass class="w-10 h-10 text-gray-600 mb-3" />
-            <p class="text-xs text-gray-500">暂无规划内容</p>
-          </div>
-        </div>
-
-        <!-- 底部操作栏 -->
-        <div class="flex-shrink-0 px-5 py-3 border-t border-white/[0.06]">
-          <button
-            @click="handleGoFull"
-            class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-cyan-500/30 bg-cyan-500/[0.06] text-cyan-300 text-xs font-medium hover:bg-cyan-500/15 hover:border-cyan-400/50 hover:shadow-[0_0_18px_rgba(6,182,212,0.2)] transition-all duration-300"
-          >
-            <ExternalLink class="w-3.5 h-3.5" />
-            查看完整功能页
-          </button>
-        </div>
-      </div>
-    </transition>
-
-    <!-- 背景遮罩 -->
-    <transition name="fade">
-      <div
-        v-if="visible"
-        class="fixed inset-0 z-[89] bg-black/30 backdrop-blur-[2px]"
-        @click="emit('close')"
-      ></div>
-    </transition>
-  </Teleport>
+<dialog v-if="visible" v-review-dialog class="review plan" aria-label="职业规划概要" @cancel.prevent="emit('close')" @keydown.esc.stop.prevent="emit('close')" @click.self="emit('close')" @keydown.left.prevent="goPrev" @keydown.right.prevent="goNext">
+  <header><h2>职业规划概要</h2><button aria-label="关闭" @click="emit('close')"><X/></button></header>
+  <nav><button :disabled="!canPrev" @click="goPrev">← 上一条</button><span aria-live="polite">{{totalCount?currentIndex+1:0}} / {{totalCount}}</span><button :disabled="!canNext" @click="goNext">下一条 →</button></nav>
+  <div class="reading" ref="sheet" tabindex="0">
+    <time>{{recordTime}}</time>
+    <h3>{{currentRecord?.user_input || '职业规划'}}</h3>
+    <article v-if="renderedContent" v-html="renderedContent"></article><p v-else class="notice">没有可预览的规划正文。</p>
+  </div>
+  <footer><button class="primary" :disabled="!currentRecord" @click="handleGoFull">查看完整规划页 ↗</button></footer>
+</dialog>
+</Teleport>
 </template>
-
+<style scoped src="./reviewDialog.css"></style>
 <style scoped>
-.panel-slide-enter-active,
-.panel-slide-leave-active {
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease;
-}
-.panel-slide-enter-from {
-  transform: translateX(100%);
-  opacity: 0;
-}
-.panel-slide-leave-to {
-  transform: translateX(60%);
-  opacity: 0;
-}
 
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.22s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
+.plan nav{justify-content:space-between;background:#221e34}
+.plan h3{font-size:21px;font-weight:600;margin:5px 0 22px}
+article{color:#e1deed;line-height:1.9}
+article :deep(:is(h1,h2,h3,h4)){margin:20px 0 6px;color:#cbb7ff;font-size:17px;font-weight:600}
+article :deep(li){list-style:disc;margin-left:20px}
+article :deep(ol>li){list-style:decimal}
+article :deep(pre),article :deep(table){display:block;overflow:auto}
+footer{justify-content:flex-end}
 
-.custom-scrollbar::-webkit-scrollbar { width: 4px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 4px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(6, 182, 212, 0.4); }
-
-.dashboard-markdown :deep(h1) { font-size: 1.2em; font-weight: 700; margin: 0.5em 0 0.3em; color: #67e8f9; }
-.dashboard-markdown :deep(h2) { font-size: 1.1em; font-weight: 600; margin: 0.4em 0 0.2em; color: #22d3ee; }
-.dashboard-markdown :deep(h3) { font-size: 1.05em; font-weight: 600; margin: 0.3em 0 0.15em; color: #06b6d4; }
-.dashboard-markdown :deep(strong), .dashboard-markdown :deep(b) { color: #67e8f9; font-weight: 700; }
-.dashboard-markdown :deep(p) { margin: 0.2em 0; color: rgba(229, 231, 235, 0.9); }
-.dashboard-markdown :deep(ul), .dashboard-markdown :deep(ol) { padding-left: 1.2em; margin: 0.2em 0; }
-.dashboard-markdown :deep(li) { margin: 0.1em 0; color: rgba(229, 231, 235, 0.85); }
-.dashboard-markdown :deep(li)::marker { color: #06b6d4; }
-.dashboard-markdown :deep(blockquote) { border-left: 3px solid rgba(6, 182, 212, 0.35); padding: 0.2em 0.6em; margin: 0.3em 0; background: rgba(6, 182, 212, 0.04); border-radius: 0 6px 6px 0; color: rgba(229, 231, 235, 0.7); }
-.dashboard-markdown :deep(code) { background: rgba(6, 182, 212, 0.1); padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.88em; color: #67e8f9; }
-.dashboard-markdown :deep(pre) { background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(6, 182, 212, 0.12); border-radius: 8px; padding: 0.6em; overflow-x: auto; margin: 0.3em 0; }
-.dashboard-markdown :deep(pre code) { background: none; padding: 0; border-radius: 0; color: rgba(229, 231, 235, 0.85); }
 </style>

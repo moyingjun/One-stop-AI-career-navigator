@@ -1,4 +1,5 @@
 <script setup>
+import { vReviewDialog } from './reviewDialog.js'
 import { ref, onMounted } from 'vue'
 import { X, User, FileText, FileUp, ClipboardPaste, Sparkles, Loader2 } from 'lucide-vue-next'
 import { parseFile } from '@/utils/ocrHelper.js'
@@ -50,6 +51,8 @@ const examTypeOptions = [
 
 // 表单提交处理
 const handleSubmit = () => {
+  if (isParsing.value) return
+  error.value = ''
   // 清除之前的错误
   nameError.value = ''
   resumeError.value = ''
@@ -90,7 +93,11 @@ const handleSubmit = () => {
   }
   // 升学模式：所有字段可选，无必填验证
 
-  if (hasError) return
+  if (hasError) {
+    const id = nameError.value ? 'candidateName' : resumeError.value ? 'resumeText' : 'jobDescription'
+    document.getElementById('personal-'+id)?.focus()
+    return
+  }
 
   // 验证通过，写入 localStorage（用 try-catch 包裹，隐私模式或存储已满时静默失败）
   try {
@@ -109,14 +116,11 @@ const handleSubmit = () => {
       localStorage.setItem('estimated_score', estimatedScore.value.trim())
       localStorage.setItem('target_school', targetSchool.value.trim())
       // target_goal 独立写入，与 target_school 互不干扰
-      try {
-        localStorage.setItem('target_goal', targetGoal.value.trim())
-      } catch {
-        // target_goal 写入失败时静默处理，不影响其他字段保存
-      }
+      localStorage.setItem('target_goal', targetGoal.value.trim())
     }
   } catch {
-    // localStorage 写入失败（隐私模式/存储已满）时静默处理，不阻断后续 Store 更新
+    error.value = '未能完整保存资料，请检查浏览器存储空间或权限。'
+    return
   }
 
   // 同步所有字段到 Pinia Store（单一数据源）
@@ -207,41 +211,22 @@ onMounted(() => {
   }
 })
 </script>
-
 <template>
-  <!-- 遮罩层 -->
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-    <!-- 弹窗内容区 - CyberGlassCard 风格 -->
-    <div class="relative w-full max-w-2xl mx-4 rounded-2xl backdrop-blur-xl bg-white/[0.02] border border-white/10 shadow-2xl">
-      <!-- 关闭按钮 -->
-      <button
-        @click="emit('close')"
-        class="absolute top-4 right-4 z-10 w-8 h-8 flex items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 transition-all duration-200"
-        aria-label="关闭"
-      >
-        <X class="w-4 h-4" />
-      </button>
-
-      <!-- 表单内容 -->
-      <div class="p-6 md:p-8">
-        <!-- 标题 -->
-        <div class="text-center mb-6">
-          <h2 class="text-xl md:text-2xl font-bold bg-gradient-to-r from-purple-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent">
-            完善个人信息
-          </h2>
-          <p class="text-sm text-gray-500 mt-2">填写姓名并上传简历，解锁完整 AI 分析能力</p>
-        </div>
-
+<Teleport to="body">
+<dialog v-review-dialog class="review personal" aria-label="完善个人信息" @cancel.prevent="emit('close')" @keydown.esc.stop.prevent="emit('close')">
+<header><h2>完善个人信息</h2><button aria-label="关闭" @click="emit('close')"><X/></button></header>
+<div class="reading">
+<section><h3>01　基本资料</h3>
         <div class="space-y-4 md:space-y-6">
           <!-- 姓名输入 -->
           <div class="space-y-2">
-            <label class="flex items-center gap-2 text-sm font-medium text-gray-300">
+            <label class="flex flex-wrap items-center gap-2 text-sm font-medium text-gray-300">
               <User class="w-4 h-4 text-purple-400" />
               姓名
               <span class="text-red-400">*</span>
             </label>
             <input
-              v-model="candidateName"
+              id="personal-candidateName" aria-label="姓名" v-model="candidateName"
               type="text"
               placeholder="请输入你的真实姓名"
               class="w-full px-4 py-3 rounded-xl border bg-black/40 text-gray-100 placeholder-gray-600 focus:outline-none transition-all duration-300 focus:border-purple-500/50 focus:ring-2 focus:ring-purple-500/20 focus:shadow-[0_0_20px_rgba(168,85,247,0.15)]"
@@ -254,11 +239,11 @@ onMounted(() => {
 
           <!-- 简历双模输入卡片 -->
           <div class="space-y-2">
-            <label class="flex items-center gap-2 text-sm font-medium text-gray-300">
+            <label class="flex flex-wrap items-center gap-2 text-sm font-medium text-gray-300">
               <FileText class="w-4 h-4 text-fuchsia-400" />
-              简历输入
+              简历
               <span class="text-red-400">*</span>
-              <span class="text-xs text-gray-500 ml-1">（支持 PDF/Word/TXT/JPG/PNG/WEBP）</span>
+              <span class="text-xs text-gray-400 ml-1">PDF · Word · TXT · JPG · PNG · WEBP</span>
             </label>
 
             <div class="relative rounded-2xl border border-white/10 bg-white/[0.02] overflow-hidden">
@@ -273,11 +258,12 @@ onMounted(() => {
                 @dragover.prevent="dropZoneActive = true"
                 @dragleave.prevent="dropZoneActive = false"
                 @drop.prevent="handleFileDrop($event)"
-                @click="$refs.fileInput?.click()"
+                role="button" tabindex="0" aria-label="上传简历"
+@keydown.enter.prevent="$refs.fileInput?.click()" @keydown.space.prevent="$refs.fileInput?.click()" @click="$refs.fileInput?.click()"
               >
                 <input
                   ref="fileInput"
-                  type="file"
+                  type="file" @click.stop
                   class="hidden"
                   :accept="ACCEPTED_EXTENSIONS"
                   @change="handleFileSelect"
@@ -321,14 +307,14 @@ onMounted(() => {
               <div class="flex items-center gap-3 px-4 py-2 md:px-6 bg-black/20">
                 <div class="h-px flex-1 bg-gradient-to-r from-purple-500/20 to-transparent"></div>
                 <ClipboardPaste class="w-3.5 h-3.5 text-gray-500" />
-                <span class="text-xs text-gray-500 font-mono tracking-wider">TEXT INPUT</span>
+                <span class="text-xs text-gray-500 font-mono tracking-wider">或粘贴简历正文</span>
                 <div class="h-px flex-1 bg-gradient-to-l from-fuchsia-500/20 to-transparent"></div>
               </div>
 
               <!-- 下半部分：文本编辑区 -->
               <div class="px-4 pb-4">
                 <textarea
-                  v-model="resumeText"
+                  id="personal-resumeText" aria-label="简历正文" v-model="resumeText"
                   rows="6"
                   placeholder="或者直接在此处粘贴您的简历纯文本..."
                   class="w-full px-4 py-3 rounded-xl border-2 bg-black/40 text-gray-100 placeholder-gray-600 resize-none focus:outline-none transition-all duration-300 focus:border-purple-500/50 focus:ring-2 focus:ring-fuchsia-500/20 focus:shadow-[0_0_20px_rgba(236,72,153,0.1)] text-sm leading-relaxed"
@@ -355,7 +341,8 @@ onMounted(() => {
             </div>
           </div>
         </div>
-
+</section>
+<section><h3>02　个人目标</h3>
         <!-- 模式切换 Tab -->
         <div class="mt-4 mb-3">
           <label class="block text-sm text-gray-400 mb-2">选择模式</label>
@@ -370,7 +357,7 @@ onMounted(() => {
                   : 'text-gray-400 hover:text-gray-300 hover:bg-white/5'
               ]"
             >
-              💼 求职模式
+              求职模式
             </button>
             <button
               type="button"
@@ -382,7 +369,7 @@ onMounted(() => {
                   : 'text-gray-400 hover:text-gray-300 hover:bg-white/5'
               ]"
             >
-              🎓 升学模式
+              升学模式
             </button>
           </div>
         </div>
@@ -392,7 +379,7 @@ onMounted(() => {
           <div>
             <label class="block text-sm text-gray-400 mb-1">目标岗位</label>
             <input
-              v-model="targetJob"
+              id="personal-targetJob" aria-label="目标岗位" v-model="targetJob"
               type="text"
               maxlength="100"
               placeholder="如：前端工程师、产品经理..."
@@ -403,7 +390,7 @@ onMounted(() => {
           <div>
             <label class="block text-sm text-gray-400 mb-1">岗位描述 JD</label>
             <textarea
-              v-model="jobDescription"
+              id="personal-jobDescription" aria-label="岗位描述" v-model="jobDescription"
               maxlength="5000"
               rows="3"
               placeholder="粘贴目标岗位的职位描述..."
@@ -418,7 +405,7 @@ onMounted(() => {
           <div>
             <label class="block text-sm text-gray-400 mb-1">考试类型</label>
             <select
-              v-model="examType"
+              id="personal-examType" aria-label="考试类型" v-model="examType"
               class="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:border-purple-500/50 focus:outline-none focus:ring-1 focus:ring-purple-500/30 transition-all"
             >
               <option value="" disabled class="bg-gray-900">请选择考试类型</option>
@@ -431,7 +418,7 @@ onMounted(() => {
           <div>
             <label class="block text-sm text-gray-400 mb-1">预估分数/排位</label>
             <input
-              v-model="estimatedScore"
+              id="personal-estimatedScore" aria-label="预估分数或排位" v-model="estimatedScore"
               type="text"
               maxlength="50"
               placeholder="如：550分、前10%..."
@@ -444,7 +431,7 @@ onMounted(() => {
             <div>
               <label class="block text-sm text-gray-400 mb-1">意向院校</label>
               <input
-                v-model="targetSchool"
+                id="personal-targetSchool" aria-label="目标院校" v-model="targetSchool"
                 type="text"
                 maxlength="200"
                 placeholder="如：华南理工大学..."
@@ -455,7 +442,7 @@ onMounted(() => {
             <div>
               <label class="block text-sm text-gray-400 mb-1">目标志愿/目标</label>
               <input
-                v-model="targetGoal"
+                id="personal-targetGoal" aria-label="目标方向" v-model="targetGoal"
                 type="text"
                 maxlength="200"
                 placeholder="如：计算机科学与技术专业..."
@@ -464,32 +451,34 @@ onMounted(() => {
             </div>
           </div>
         </div>
-
-        <!-- 错误提示 -->
-        <transition name="fade">
-          <div v-if="error" class="mt-4 bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-sm text-red-400 text-center">
-            {{ error }}
-          </div>
-        </transition>
-
-        <!-- 提交按钮 -->
-        <button
-          @click="handleSubmit"
-          class="w-full mt-6 py-3 px-6 rounded-xl font-semibold text-white bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 shadow-[0_0_20px_rgba(6,182,212,0.3)] hover:shadow-[0_0_30px_rgba(6,182,212,0.5)] transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98]"
-        >
-          完成设置
-        </button>
-      </div>
-    </div>
-  </div>
+</section>
+</div>
+<footer><span v-if="error" role="alert">{{error}}</span>
+<small v-else>{{resumeText.trim().length}} / 10000 字 · 简历至少 20 字</small>
+<button class="primary" :disabled="isParsing" @click="handleSubmit">完成设置</button></footer>
+</dialog>
+</Teleport>
 </template>
-
+<style scoped src="./reviewDialog.css"></style>
 <style scoped>
-textarea::-webkit-scrollbar { width: 5px; }
-textarea::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.02); border-radius: 3px; }
-textarea::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 3px; }
-textarea::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.15); }
 
-.fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+dialog.personal{width:min(960px,94vw)}
+.personal .reading{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:30px}
+.personal .text-gray-500,.personal :is(input,textarea)::placeholder{color:#ada7bf}
+.personal section{min-width:0}
+.personal .truncate{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.personal h3{font-size:17px;color:#cbb8ff;margin-bottom:15px;font-weight:650}
+.personal label{color:#dbd8e9}
+.personal input[type=text],.personal select,.personal textarea{border:1px solid #4b465f;background:#11111c;color:white;font-size:15px}
+.personal textarea{min-height:140px}
+.personal [role=button]{overflow-wrap:anywhere}
+.personal [role=alert]{color:#ffb9b9;flex:1}
+.personal footer{justify-content:space-between}
+@media(max-width:720px){
+.personal .reading{display:block}
+.personal section+section{margin-top:24px}
+.personal footer button{flex:1}
+.personal textarea{font-size:16px}
+}
+
 </style>
