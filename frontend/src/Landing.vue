@@ -1,4 +1,5 @@
 <script setup>
+import CareerReel from './CareerReel.vue'
 import { useRouter } from 'vue-router'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
@@ -306,34 +307,6 @@ const handleParallax = (e) => {
   mouseY.value = (e.clientY / window.innerHeight - 0.5) * 20
 }
 
-// 轮播状态
-const currentSlide = ref(0)
-let timer = null
-// 视频DOM引用
-const videoRefs = ref([])
-// 视频实际时长：video1=8s, video2=8s, video3=5s, 图层3=6s
-// 每个视频总时长减去1秒过渡时间，实现完美淡出
-const slideDurations = [7000, 7000, 4000, 6000]
-
-const stopTimer = () => {
-  if (!timer) return
-  clearTimeout(timer)
-  timer = null
-}
-
-const startTimer = () => {
-  if (prefersReducedMotion.value) return
-  // 清除旧定时器
-  stopTimer()
-  // 启动新定时器
-  timer = setTimeout(nextSlide, slideDurations[currentSlide.value])
-}
-
-const safePlayVideo = (video) => {
-  const playPromise = video?.play?.()
-  playPromise?.catch?.(() => {})
-}
-
 // The shader and star field stay independent of the video carousel.
 const smokeUnavailable = ref(false)
 const initSmoke = (animate) => {
@@ -347,38 +320,16 @@ const initSmoke = (animate) => {
   }
 }
 
-const syncVideos = (restart = false) => {
-  videoRefs.value.forEach((video, index) => {
-    if (!video) return
-    if (index !== currentSlide.value || document.hidden || prefersReducedMotion.value) {
-      video.pause()
-    } else {
-      if (restart) video.currentTime = 0
-      safePlayVideo(video)
-    }
-  })
-}
-
-const setSlide = (index) => {
-  currentSlide.value = index
-  syncVideos(true)
-  startTimer()
-}
-const nextSlide = () => setSlide((currentSlide.value + 1) % 4)
-
 const applyMotionPreference = () => {
   prefersReducedMotion.value = Boolean(motionQuery?.matches)
 
-  syncVideos()
   if (document.hidden) {
-    stopTimer()
     stopSmokeAnimation()
     removeParallaxListener()
     return
   }
   if (prefersReducedMotion.value) {
     removeParallaxListener()
-    stopTimer()
     initSmoke(false)
     mouseX.value = 0
     mouseY.value = 0
@@ -387,7 +338,6 @@ const applyMotionPreference = () => {
 
   addParallaxListener()
   initSmoke(true)
-  startTimer()
 }
 
 const addMotionPreferenceListener = () => {
@@ -441,7 +391,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', applyMotionPreference)
   removeMotionPreferenceListener()
   motionQuery = null
-  stopTimer()
   destroySmoke()
 })
 </script>
@@ -556,151 +505,8 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 右侧：经典科技设备框 -->
-        <div tabindex="-1" ref="preview" class="relative w-full min-h-[min(108vw,460px)] md:min-h-[500px] lg:min-h-[650px] animate-fade-in-right animation-delay-500">
-          <!-- 主设备外壳 -->
-          <div class="absolute inset-0 z-10 animate-float" style="transform: perspective(1000px) rotateY(-5deg);">
-            <div class="relative w-full h-full flex flex-col bg-[#0a0f1a]/60 backdrop-blur-2xl rounded-3xl border border-cyan-400/20 shadow-[0_0_80px_rgba(34,211,238,0.11),inset_0_0_30px_rgba(168,85,247,0.19)] overflow-hidden">
-              <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[120%] h-[120%] bg-gradient-to-br from-cyan-500/15 via-purple-500/15 to-transparent blur-[80px] z-[-1] pointer-events-none"></div>
-              <div class="absolute top-0 left-0 w-10 h-10 border-t-2 border-l-2 border-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)] rounded-tl-3xl z-20 pointer-events-none"></div>
-              <div class="absolute top-0 right-0 w-10 h-10 border-t-2 border-r-2 border-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)] rounded-tr-3xl z-20 pointer-events-none"></div>
-              <div class="absolute bottom-0 left-0 w-10 h-10 border-b-2 border-l-2 border-purple-400 drop-shadow-[0_0_8px_rgba(168,85,247,0.8)] rounded-bl-3xl z-20 pointer-events-none"></div>
-              <div class="absolute bottom-0 right-0 w-10 h-10 border-b-2 border-r-2 border-purple-400 drop-shadow-[0_0_8px_rgba(168,85,247,0.8)] rounded-br-3xl z-20 pointer-events-none"></div>
-              <!-- 顶部边框（带摄像头和切换按钮） -->
-              <div class="h-10 bg-white/[0.02] border-b border-white/[0.05] flex items-center justify-between px-6">
-                <div class="flex items-center">
-                  <div class="flex items-center gap-1 mr-4 opacity-60">
-                    <span class="w-0.5 h-0.5 bg-cyan-400/80 shadow-[0_0_8px_rgba(34,211,238,0.8)] animate-terminal-dot"></span>
-                    <span class="w-0.5 h-0.5 bg-purple-400/80 shadow-[0_0_8px_rgba(192,132,252,0.8)] animate-terminal-dot animation-delay-300"></span>
-                    <span class="w-0.5 h-0.5 bg-cyan-300/70 shadow-[0_0_8px_rgba(103,232,249,0.7)] animate-terminal-dot animation-delay-500"></span>
-                  </div>
-                </div>
-                <!-- 加大的标签指示器 -->
-                <div class="flex items-center gap-3">
-                  <button 
-                    v-for="(item, index) in 4" 
-                    :key="index"
-                    type="button"
-                    @click="setSlide(index)"
-                    :aria-label="`切换到演示 ${index + 1}`"
-                    :aria-current="currentSlide === index ? 'true' : undefined"
-                    class="rounded-full transition-all duration-200 hover:scale-110 cursor-pointer"
-                    :class="currentSlide === index 
-                      ? 'w-8 h-2 bg-purple-400/85 shadow-none cursor-default'
-                      : 'w-2 h-2 bg-white/30 hover:bg-white/50' 
-                    "
-                  ></button>
-                </div>
-                <div class="w-8"></div>
-              </div>
-              
-              <!-- 中间屏幕区（16:9比例） -->
-              <div class="flex-1 relative overflow-hidden" style="aspect-ratio: 16/9;">
-                <div class="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_rgba(34,211,238,1)] z-40 animate-hologram-scan pointer-events-none"></div>
-                <!-- 4图层丝滑轮播 -->
-                <div class="absolute inset-0 w-full h-full">
-                  <!-- 图层0：简历诊断 -->
-                  <div 
-                    class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
-                    :class="currentSlide === 0 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
-                  >
-                    <video :ref="el => videoRefs[0] = el" aria-label="AI 大脑概念动画" src="/video1.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 0" loop muted playsinline class="w-full h-full object-cover"></video>
-                  </div>
-
-                  <!-- 图层1：神经核心 -->
-                  <div 
-                    class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
-                    :class="currentSlide === 1 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
-                  >
-                    <video :ref="el => videoRefs[1] = el" aria-label="神经核心概念动画" src="/video2.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 1" loop muted playsinline class="w-full h-full object-cover"></video>
-                  </div>
-
-                  <!-- 图层2：数据光缆 -->
-                  <div 
-                    class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
-                    :class="currentSlide === 2 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
-                  >
-                    <video :ref="el => videoRefs[2] = el" aria-label="数据光流概念动画" src="/video3.mp4" preload="auto" :controls="prefersReducedMotion && currentSlide === 2" loop muted playsinline class="w-full h-full object-cover"></video>
-                  </div>
-
-                  <!-- 图层3：现有内容（求职练习导览区 + 毛玻璃卡片） -->
-                  <div 
-                    class="absolute inset-0 w-full h-full transition-all duration-1000 ease-in-out"
-                    :class="currentSlide === 3 ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'"
-                  >
-                    <div class="w-full h-full bg-gradient-to-br from-purple-900/60 via-indigo-900/60 to-black flex items-center justify-center">
-                      <!-- 紫色渐变占位 -->
-                      <div class="text-center p-4 md:p-8 animate-pulse">
-                        <div class="w-20 h-20 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-purple-500/30 animate-pulse">
-                          <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 10 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                        </div>
-                        <p class="text-white font-semibold text-lg">求职练习导览区</p>
-                        <p class="text-gray-400 text-sm mt-2">选择上方指示点，回看功能演示</p>
-                      </div>
-                    </div>
-
-                    <!-- 环绕卫星卡片1：简历诊断 -->
-                    <div class="glass-card hidden md:block absolute bottom-6 left-6 z-30 w-44 md:w-60 p-4 rounded-2xl bg-[#0a0a15]/50 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 hover:border-purple-400/40 hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_0_40px_rgba(168,85,247,0.3)] hover:-translate-y-2 animate-float-1">
-                      <div class="flex items-center gap-3 mb-3">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center shadow-lg">
-                          <span class="text-white font-bold text-lg">01</span>
-                        </div>
-                        <div>
-                          <p class="text-white font-semibold text-sm mb-1">简历诊断</p>
-                          <p class="text-gray-400 text-xs">对照岗位，补充项目细节</p>
-                        </div>
-                      </div>
-                      <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                        <div class="w-full h-full bg-gradient-to-r from-purple-500 to-indigo-500 rounded-full"></div>
-                      </div>
-                    </div>
-
-                    <!-- 环绕卫星卡片2：模拟面试 -->
-                    <div class="glass-card hidden md:block absolute top-6 right-6 z-30 w-44 md:w-60 p-4 rounded-2xl bg-[#0a0a15]/50 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 hover:border-cyan-400/40 hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_0_40px_rgba(34,211,238,0.3)] hover:-translate-y-2 animate-float-2">
-                      <div class="flex items-center gap-3 mb-2">
-                        <span class="text-green-400 font-bold text-xl">02</span>
-                      </div>
-                      <p class="text-white font-semibold text-sm mb-1">模拟面试</p>
-                      <p class="text-gray-400 text-xs">练习回答，复盘表达</p>
-                    </div>
-
-                    <!-- 环绕卫星卡片3：AI助手 -->
-                    <div class="glass-card hidden md:block absolute bottom-6 right-6 z-30 w-44 md:w-60 p-4 rounded-2xl bg-[#0a0a15]/50 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] transition-all duration-300 hover:border-pink-400/40 hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_0_40px_rgba(236,72,153,0.3)] hover:-translate-y-2 animate-float-3 flex flex-col items-start">
-                      <div class="flex items-center gap-3 mb-3 w-full">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
-                          <span class="text-white font-bold text-lg">03</span>
-                        </div>
-                        <div>
-                          <p class="text-white font-semibold text-sm mb-1">职业规划</p>
-                          <p class="text-gray-400 text-xs">从目标岗位倒推学习路径</p>
-                        </div>
-                      </div>
-                      <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                        <div class="w-[80%] h-full bg-gradient-to-r from-purple-500 to-pink-500 rounded-full"></div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              <!-- 底部边框（带下吧和Home键） -->
-              <div class="h-10 bg-white/[0.02] border-t border-white/[0.05] flex items-center justify-center">
-                <div class="flex items-center gap-1.5 opacity-55">
-                  <span class="h-1 w-8 rounded-full bg-cyan-500/30 shadow-[0_0_8px_rgba(34,211,238,0.25)]"></span>
-                  <span class="h-1 w-3 rounded-full bg-cyan-500/30 shadow-[0_0_8px_rgba(34,211,238,0.25)]"></span>
-                  <span class="h-1 w-6 rounded-full bg-cyan-500/30 shadow-[0_0_8px_rgba(34,211,238,0.25)]"></span>
-                  <span class="h-1 w-2 rounded-full bg-purple-500/30 shadow-[0_0_8px_rgba(168,85,247,0.25)]"></span>
-                </div>
-              </div>
-            </div>
-            <div class="absolute opacity-45 -bottom-16 left-1/2 -translate-x-1/2 w-[80%] h-16 flex flex-col items-center pointer-events-none z-0">
-              <div class="w-full h-[2px] bg-cyan-300 shadow-[0_0_30px_rgba(34,211,238,1)] rounded-[100%]"></div>
-              <div class="w-[70%] h-full bg-gradient-to-t from-cyan-400/40 to-transparent blur-xl"></div>
-            </div>
-          </div>
+        <div tabindex="-1" ref="preview" class="relative w-full animate-fade-in-right animation-delay-500">
+          <CareerReel />
         </div>
       </div>
     </main>

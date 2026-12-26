@@ -1,5 +1,6 @@
 <script setup>
-import {ref,onUnmounted} from 'vue'
+import {ref} from 'vue'
+import CareerReel from './CareerReel.vue'
 
 import {Compass, FileUser, MonitorPlay, Signpost, ArrowRight, ArrowUpRight, X} from 'lucide-vue-next'
 const stairs=Array.from({length:9},(_,i)=>{
@@ -19,26 +20,7 @@ const tools=[
   [MonitorPlay,'模拟面试','练习回答岗位问题，结合面试反馈改进表达。','/interview'],
   [Signpost,'职业规划','结合你的背景和目标，梳理职业路径和行动计划。','/career-planning']
 ]
-const demo=ref(null), slide=ref(0)
-const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-function visibility(){
-  if(document.hidden){
-    clearTimeout(timer)
-    demo.value?.querySelector('video')?.pause()
-  }
-}
-document.addEventListener('visibilitychange',visibility)
-onUnmounted(()=>document.removeEventListener('visibilitychange',visibility))
-let timer
-function select(i){
-  clearTimeout(timer)
-  slide.value=i
-  if(!reduced.matches)
-    timer=setTimeout(()=>select((i+1)%4),[7000,7000,4000,6000][i])
-}
-function pause(){ clearTimeout(timer) }
-function stop(){clearTimeout(timer);slide.value=-1}
-onUnmounted(stop)
+const demo=ref(null), showing=ref(false)
 </script>
 <template>
 <div class="atlas">
@@ -52,7 +34,7 @@ onUnmounted(stop)
     <h1>重塑你的<br><strong>职业发展轨迹</strong></h1>
     <p>从优化简历、练习面试到制定职业规划，AI 陪你走好求职的每一步。</p>
     <nav><RouterLink class="primary" to="/auth">登录进入工作台 <ArrowUpRight/></RouterLink>
-    <button @click="demo.showModal();select(0)">观看演示</button></nav>
+    <button @click="showing=true;demo.showModal()">观看演示</button></nav>
   </div>
   <svg class="steps" viewBox="0 0 680 500" aria-hidden="true">
     <g stroke="var(--nav-grid)" stroke-width=".85" fill="none">
@@ -76,11 +58,9 @@ onUnmounted(stop)
 </div>
 </main>
 <footer><span class="brand"><Compass/> AI 职业导航</span><span>© 2026 Moyingjun · 广东水利电力职业技术学院</span></footer>
-<dialog ref="demo" @close="stop" aria-label="产品演示">
+<dialog ref="demo" @close="showing=false" aria-label="产品演示">
   <header>产品演示<button aria-label="关闭" @click="demo.close()"><X/></button></header>
-  <video v-if="slide>=0 && slide<3" :key="slide" :src="'/video'+(slide+1)+'.mp4'" controls :autoplay="!reduced.matches" muted playsinline @pause="pause"/>
-  <p v-else>选择下方编号，回看三段科幻概念动画</p>
-  <nav><button v-for="i in 4" :key="i" :class="{primary:slide===i-1}" @click="select(i-1)">{{i}}</button></nav>
+  <CareerReel v-if="showing" in-guide />
 </dialog>
 </div>
 </template>
@@ -108,11 +88,8 @@ h1{font-size:6.25vw;font-weight:900;letter-spacing:-.045em;line-height:1.15}
 h2{font-size:26px;font-weight:bold;margin-bottom:6px}
 .tasks p,footer{color:#475367;line-height:1.65}
 footer,footer .brand{font-size:14px;font-weight:500;border:0}
-dialog{margin:auto;width:min(92%,850px);border-radius:12px}
+dialog{margin:auto;max-height:95dvh;overflow:auto;width:min(92%,620px);border-radius:12px}
 dialog::backdrop{background:#08122f99}
-dialog nav,dialog p{justify-content:center;padding:14px;text-align:center}
-dialog nav button{padding:8px 17px}
-video{width:100%;max-height:68vh;background:black}
 @media(max-width:760px){
 header,footer{padding:16px 5%}
 .brand{font-size:17px}
